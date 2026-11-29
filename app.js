@@ -64,7 +64,7 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '7 (24.11.2026)';
+const APP_VERSION = '8 (29.11.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
@@ -74,6 +74,14 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan })); return true; }
   catch (e) { toast('Speichern fehlgeschlagen: Der Speicher des Browsers ist voll.'); return false; }
 }
+// Mehrere Fenster (Browser-Tab und installierte App) teilen sich denselben Speicher.
+// Ändert ein Fenster die Daten, übernimmt das andere sie, statt sie später mit altem Stand zu überschreiben.
+let staleRender = false;
+window.addEventListener('storage', (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  load();
+  if (openSheetEl) staleRender = true; else render();
+});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 function runs() {
@@ -649,7 +657,7 @@ function openSheet(d) {
 function closeSheet(d, fromPop, instant) {
   if (!d || !d.open) return;
   if (!fromPop && history.state && history.state.sheet === d.id) { history.back(); return; }
-  const done = () => { d.classList.remove('closing'); d.close(); if (openSheetEl === d) openSheetEl = null; };
+  const done = () => { d.classList.remove('closing'); d.close(); if (openSheetEl === d) openSheetEl = null; if (staleRender && !openSheetEl) { staleRender = false; render(); } };
   if (instant || !motion()) { done(); return; }
   d.classList.add('closing');
   setTimeout(done, 190);
@@ -933,6 +941,7 @@ $('#i-apply').addEventListener('click', () => {
 });
 
 // ============ Start ============
+const BOOT_HREF = location.href;
 load();
 const hash = location.hash.slice(1);
 if (hash.startsWith('import=')) {
@@ -951,6 +960,30 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     }).catch(() => {});
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || openSheetEl) return; reloaded = true; location.reload(); });
+  });
+}
+// ---- Installation (Edge/Chrome am Surface, Android) ----
+let installEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#m-install-g').hidden = standalone(); });
+window.addEventListener('appinstalled', () => { installEvt = null; $('#m-install-g').hidden = true; toast('Installiert. Du findest das Lauf-Cockpit jetzt im Startmenü.'); });
+$('#m-install').addEventListener('click', async () => {
+  if (!installEvt) return;
+  closeSheet($('#s-data'), false, true);
+  installEvt.prompt();
+  try { await installEvt.userChoice; } catch (e) {}
+  installEvt = null; $('#m-install-g').hidden = true;
+});
+// Doppelklick auf die Verknüpfung, während die App schon offen ist: vorhandenes Fenster nach vorn holen
+// (launch_handler focus-existing) und einen mitgegebenen Import-Code trotzdem öffnen.
+if ('launchQueue' in window) {
+  let first = true;
+  window.launchQueue.setConsumer((p) => {
+    const t = p && p.targetURL; const wasFirst = first; first = false;
+    if (!t || (wasFirst && t === BOOT_HREF)) return;
+    const h = new URL(t).hash.slice(1);
+    if (h.startsWith('import=')) openImport(decodeURIComponent(h.slice(7)));
+    else if (VIEWS.includes(h) && h !== R_.view) go(h);
   });
 }
 window.__lc = { store, runs, save, render, weekSummary };
