@@ -64,22 +64,47 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '8 (29.11.2026)';
+const APP_VERSION = '9 (30.11.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
   catch (e) { toast('Gespeicherte Daten ließen sich nicht lesen.'); }
 }
+const META_KEY = 'laufcockpit.sync.meta', CFG_KEY = 'laufcockpit.sync.cfg';
+let meta = { h: {}, ts: {}, dead: {} };   // pro Eintrag: Hash, Änderungszeit, Löschzeit (für den Geräte-Abgleich)
+let cfg = null;                            // Zugang zum Abgleich (nur auf diesem Gerät)
+const S = { busy: false, err: '', again: false, timer: null };
+const syncKeys = () => { const o = {}; Object.keys(store.laeufe).forEach((id) => { o['l:' + id] = store.laeufe[id]; }); Object.keys(store.ziele).forEach((id) => { o['z:' + id] = store.ziele[id]; }); Object.keys(store.plan).forEach((id) => { o['p:' + id] = store.plan[id]; }); return o; };
+function loadMeta() {
+  let raw = null; try { raw = JSON.parse(localStorage.getItem(META_KEY)); } catch (e) {}
+  if (raw && raw.h && raw.ts) { meta = { h: raw.h, ts: raw.ts, dead: raw.dead || {} }; return; }
+  // Erster Start mit Abgleich-Unterstützung: vorhandene Einträge gelten als „alt“ (Zeit 1)
+  meta = { h: {}, ts: {}, dead: {} };
+  const K = syncKeys(); Object.keys(K).forEach((k) => { meta.h[k] = LCSync.hash(LCSync.canon(K[k])); meta.ts[k] = 1; });
+}
+function loadCfg() { try { const c = JSON.parse(localStorage.getItem(CFG_KEY)); cfg = c && c.token && c.repo && c.pass ? c : null; } catch (e) { cfg = null; } }
+function saveCfg() { try { if (cfg) localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); else localStorage.removeItem(CFG_KEY); } catch (e) {} }
+// Erkennt geänderte und gelöschte Einträge, egal an welcher Stelle sie geändert wurden
+function stampChanges() {
+  const K = syncKeys(), now = Date.now();
+  Object.keys(K).forEach((k) => { const hh = LCSync.hash(LCSync.canon(K[k])); if (meta.h[k] !== hh) { meta.h[k] = hh; meta.ts[k] = now; delete meta.dead[k]; } });
+  Object.keys(meta.h).forEach((k) => { if (!(k in K)) { delete meta.h[k]; delete meta.ts[k]; meta.dead[k] = now; } });
+}
+function persist() {
+  localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan }));
+  localStorage.setItem(META_KEY, JSON.stringify(meta));
+}
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan })); return true; }
+  stampChanges();
+  try { persist(); if (cfg) syncSoon(2500); return true; }
   catch (e) { toast('Speichern fehlgeschlagen: Der Speicher des Browsers ist voll.'); return false; }
 }
 // Mehrere Fenster (Browser-Tab und installierte App) teilen sich denselben Speicher.
 // Ändert ein Fenster die Daten, übernimmt das andere sie, statt sie später mit altem Stand zu überschreiben.
 let staleRender = false;
 window.addEventListener('storage', (e) => {
-  if (e.key !== KEY && e.key !== null) return;
-  load();
+  if (e.key !== KEY && e.key !== META_KEY && e.key !== CFG_KEY && e.key !== null) return;
+  load(); loadMeta(); loadCfg();
   if (openSheetEl) staleRender = true; else render();
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -138,7 +163,7 @@ const typDot = (t) => h('i', { class: 'dot t-' + typKey(t), 'aria-hidden': 'true
 function topbar(id, title, sub, right) {
   return h('header', { class: 'topbar' }, h('div', { class: 't' }, h('h1', { id: 'h-' + id, text: title }), sub ? h('p', { class: 'sub', text: sub }) : null), right || null);
 }
-const dataBtn = () => h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Daten, Import und Backup', onclick: () => openData() }, icon('daten'));
+const dataBtn = () => h('button', { class: 'iconbtn' + (cfg && S.err && !S.offline ? ' warn' : ''), type: 'button', 'aria-label': 'Daten, Import und Backup', onclick: () => openData() }, icon('daten'));
 function runTitle(r) { return (r.intensitaet && r.typ === 'Qualität' ? r.intensitaet : TYPN[r.typ] || r.typ) + (r.ort === 'Band' ? ', Band' : ''); }
 function runRow(r, opts) {
   const d = parse(r.datum);
@@ -819,9 +844,9 @@ $('#f-plan').addEventListener('submit', (e) => {
 // ---- Daten ----
 function openData() {
   const n = Object.keys(store.laeufe).length, z = Object.keys(store.ziele).length;
-  $('#m-info').textContent = 'Auf diesem Gerät: ' + plural(n, 'Lauf', 'Läufe') + ', ' + plural(z, 'Wettkampf', 'Wettkämpfe') + ', ' + plural(Object.keys(store.plan).length, 'Wochenplan', 'Wochenpläne') + '. Die Daten verlassen das Gerät nur, wenn du ein Backup speicherst oder die Woche kopierst. App-Version ' + APP_VERSION + '.';
-  const w = $('#m-wipe'); w.dataset.armed = ''; $('#m-wipe-t').textContent = 'Alle Daten löschen'; $('#m-wipe-s').textContent = 'Läufe, Wettkämpfe und Pläne auf diesem Gerät';
-  openSheet($('#s-data'));
+  $('#m-info').textContent = 'Auf diesem Gerät: ' + plural(n, 'Lauf', 'Läufe') + ', ' + plural(z, 'Wettkampf', 'Wettkämpfe') + ', ' + plural(Object.keys(store.plan).length, 'Wochenplan', 'Wochenpläne') + (cfg ? '. Die Daten verlassen das Gerät nur verschlüsselt (Abgleich), als Backup-Datei oder wenn du die Woche kopierst. App-Version ' : '. Die Daten verlassen das Gerät nur, wenn du ein Backup speicherst oder die Woche kopierst. App-Version ') + APP_VERSION + '.';
+  const w = $('#m-wipe'); w.dataset.armed = ''; $('#m-wipe-t').textContent = 'Alle Daten löschen'; $('#m-wipe-s').textContent = cfg ? 'Läufe, Wettkämpfe und Pläne auf diesem Gerät. Der Abgleich wird getrennt.' : 'Läufe, Wettkämpfe und Pläne auf diesem Gerät';
+  paintSync(); openSheet($('#s-data'));
 }
 $('#m-import').addEventListener('click', () => { closeSheet($('#s-data'), false, true); setTimeout(() => openImport(''), 30); });
 $('#m-week').addEventListener('click', async () => {
@@ -851,7 +876,9 @@ $('#m-file').addEventListener('change', async (e) => {
 $('#m-wipe').addEventListener('click', () => {
   const w = $('#m-wipe');
   if (!w.dataset.armed) { w.dataset.armed = '1'; $('#m-wipe-t').textContent = 'Wirklich alles löschen?'; $('#m-wipe-s').textContent = 'Noch einmal tippen. Speichere vorher ein Backup, wenn du die Daten behalten willst.'; return; }
-  store.laeufe = {}; store.ziele = {}; store.plan = {}; save(); closeSheet($('#s-data')); toast('Alle Daten gelöscht'); render();
+  const synced = !!cfg; cfg = null; saveCfg(); S.err = '';
+  store.laeufe = {}; store.ziele = {}; store.plan = {}; meta = { h: {}, ts: {}, dead: {} }; try { persist(); } catch (e) {}
+  closeSheet($('#s-data')); toast(synced ? 'Alle Daten gelöscht, Abgleich getrennt' : 'Alle Daten gelöscht'); render();
 });
 
 function weekSummary() {
@@ -940,9 +967,94 @@ $('#i-apply').addEventListener('click', () => {
   closeSheet($('#s-import')); toast(plural(n, 'Eintrag', 'Einträge') + ' übernommen'); render();
 });
 
+// ============ Geräte-Abgleich ============
+function localState() {
+  const ts = Object.assign({}, meta.ts); Object.keys(syncKeys()).forEach((k) => { if (!ts[k]) ts[k] = 1; });
+  return { laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, ts, dead: meta.dead };
+}
+function applyMerged(m) {
+  store.laeufe = m.laeufe; store.ziele = m.ziele; store.plan = m.plan; meta.ts = m.ts; meta.dead = m.dead;
+  meta.h = {}; const K = syncKeys(); Object.keys(K).forEach((k) => { meta.h[k] = LCSync.hash(LCSync.canon(K[k])); });
+  try { persist(); } catch (e) {}
+  if (openSheetEl) staleRender = true; else render();
+}
+const SYNC_ERR = {
+  PASS: 'Das Passwort passt nicht zu den Daten im Repo. Auf allen Geräten muss exakt dasselbe stehen.',
+  AUTH: 'Der Token wurde abgelehnt. Prüfe, ob er vollständig kopiert ist und noch gültig ist.',
+  DENIED: 'Der Token darf dieses Repo nicht lesen oder schreiben. „Contents“ muss auf „Read and write“ stehen.',
+  NOREPO: 'Repo nicht gefunden. Prüfe den Namen und ob der Token genau dieses Repo ausgewählt hat.',
+  CONFLICT: 'Mehrere Geräte haben gleichzeitig geschrieben. Versuch es gleich noch einmal.',
+  NET: 'Keine Verbindung zu GitHub. Es wird später erneut versucht.',
+  FORMAT: 'Die Datei im Repo ist kein Lauf-Cockpit-Abgleich.'
+};
+const syncErrText = (e) => SYNC_ERR[e && e.code] || ('Abgleich fehlgeschlagen: ' + ((e && e.message) || e));
+const fmtWhen = (ms) => { const d = new Date(ms), t = new Date(); const hm = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === t.toDateString() ? 'heute, ' + hm : d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' }) + ', ' + hm; };
+function paintSync() {
+  const on = !!cfg;
+  $('#m-sync-t').textContent = on ? 'Jetzt abgleichen' : 'Geräte-Abgleich einrichten';
+  $('#m-sync-s').textContent = !on ? 'Handy und Laptop über ein privates GitHub-Repo, verschlüsselt' : S.busy ? 'Gleicht gerade ab …' : S.err ? S.err : cfg.last ? 'Zuletzt abgeglichen: ' + fmtWhen(cfg.last) : 'Noch nicht abgeglichen';
+  $('#m-sync-s').style.color = on && S.err && !S.busy ? 'var(--bad)' : '';
+  $('#m-sync-off-li').hidden = !on;
+  if (!on) { const o = $('#m-sync-off'); o.dataset.armed = ''; }
+  document.querySelectorAll('.iconbtn[aria-label^="Daten"]').forEach((b) => b.classList.toggle('warn', !!(cfg && S.err && !S.offline)));
+}
+function syncSoon(ms) { clearTimeout(S.timer); S.timer = setTimeout(() => runSync(false), ms); }
+async function runSync(manual) {
+  if (!cfg) return;
+  if (S.busy) { S.again = true; return; }
+  S.busy = true; S.err = ''; S.offline = false; paintSync();
+  try {
+    for (let i = 0; i < 5; i++) {
+      S.again = false;
+      const snap = LCSync.canon(localState());
+      const res = await LCSync.run(cfg, localState());
+      if (LCSync.canon(localState()) !== snap) { S.again = true; }      // währenddessen lokal geändert: nicht überschreiben, nochmal
+      else if (res.changedLocal) applyMerged(res.merged);
+      if (!S.again) break;
+    }
+    cfg.last = Date.now(); saveCfg();
+    if (manual) toast('Abgleich fertig');
+  } catch (e) {
+    S.err = syncErrText(e); S.offline = e && e.code === 'NET';
+    if (manual) toast(S.err);
+  } finally { S.busy = false; paintSync(); }
+}
+$('#m-sync').addEventListener('click', () => {
+  if (cfg) { runSync(true); return; }
+  closeSheet($('#s-data'), false, true);
+  setTimeout(() => { $('#y-err').textContent = ''; ['y-token', 'y-pass', 'y-pass2'].forEach((id) => { $('#' + id).value = ''; }); $('#y-repo').value = 'laufcockpit/daten'; openSheet($('#s-sync')); }, 30);
+});
+$('#m-sync-off').addEventListener('click', () => {
+  const o = $('#m-sync-off'), t = $('#m-sync-off-t'), sub = $('#m-sync-off-s');
+  if (!o.dataset.armed) { o.dataset.armed = '1'; t.textContent = 'Wirklich trennen?'; sub.textContent = 'Noch einmal tippen. Token und Passwort werden auf diesem Gerät gelöscht, deine Daten bleiben.'; return; }
+  cfg = null; saveCfg(); S.err = ''; o.dataset.armed = ''; t.textContent = 'Abgleich trennen'; sub.textContent = 'Die Daten auf diesem Gerät bleiben erhalten';
+  paintSync(); toast('Abgleich getrennt');
+});
+$('#f-sync').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const er = $('#y-err'), go = $('#y-go'); er.textContent = '';
+  const repo = $('#y-repo').value.trim(), token = $('#y-token').value.trim(), pass = $('#y-pass').value, pass2 = $('#y-pass2').value;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { er.textContent = 'Der Repo-Name sieht so aus: konto/repo.'; return; }
+  if (token.length < 20) { er.textContent = 'Füge den Token vollständig ein. Er beginnt mit „github_pat_“.'; return; }
+  if (pass.length < 8) { er.textContent = 'Das Passwort braucht mindestens 8 Zeichen.'; return; }
+  if (pass !== pass2) { er.textContent = 'Die beiden Passwörter sind nicht gleich.'; return; }
+  go.disabled = true; go.textContent = 'Verbinde …';
+  try {
+    const trial = { repo, token, pass, path: LCSync.FILE };
+    const res = await LCSync.run(trial, localState());
+    cfg = Object.assign({}, trial, { last: Date.now() }); saveCfg(); S.err = ''; S.offline = false;
+    if (res.changedLocal) applyMerged(res.merged);
+    closeSheet($('#s-sync')); toast(res.pushed ? 'Verbunden und abgeglichen' : 'Verbunden, alles schon aktuell');
+  } catch (ex) { er.textContent = syncErrText(ex); }
+  finally { go.disabled = false; go.textContent = 'Verbinden'; paintSync(); }
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cfg && Date.now() - (cfg.last || 0) > 20000) syncSoon(300); });
+window.addEventListener('online', () => { if (cfg) syncSoon(500); });
+setInterval(() => { if (cfg && document.visibilityState === 'visible' && !S.busy) syncSoon(0); }, 180000);
+
 // ============ Start ============
 const BOOT_HREF = location.href;
-load();
+load(); loadMeta(); loadCfg();
 const hash = location.hash.slice(1);
 if (hash.startsWith('import=')) {
   const code = decodeURIComponent(hash.slice(7));
@@ -950,6 +1062,7 @@ if (hash.startsWith('import=')) {
   go('heute');
   setTimeout(() => openImport(code), 60);
 } else go(hash || 'heute');
+if (cfg) syncSoon(600);
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = decodeURIComponent(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (VIEWS.includes(v) && v !== R_.view) go(v); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
@@ -986,5 +1099,5 @@ if ('launchQueue' in window) {
     else if (VIEWS.includes(h) && h !== R_.view) go(h);
   });
 }
-window.__lc = { store, runs, save, render, weekSummary };
+window.__lc = { store, runs, save, render, weekSummary, syncNow: () => runSync(true), get cfg() { return cfg; }, get meta() { return meta; }, S };
 })();
