@@ -64,7 +64,7 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '9 (30.11.2026)';
+const APP_VERSION = '10 (14.12.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
@@ -118,6 +118,13 @@ function runs() {
 const goals = () => Object.entries(store.ziele).map(([id, z]) => ({ ...z, id })).sort((a, b) => (a.datum < b.datum ? -1 : 1));
 const planFor = (mo) => (store.plan[mo] && store.plan[mo].tage) || {};
 const planDetails = (mo) => (store.plan[mo] && store.plan[mo].details) || {};
+const planKurz = (mo) => (store.plan[mo] && store.plan[mo].kurz) || {};
+// Kurzform für die Wochenbahn: „Wort“ oder „Wort 59′“ (nach dem ersten Leerzeichen die zweite Zeile). Fallback aus dem Tagestext.
+const kurzAuto = (p) => { p = (p || '').trim(); if (!p) return ''; if (/^(ruhe|ruhetag|frei|pause)\b/i.test(p)) return 'Frei'; if (/^(gym|krafttraining)\b/i.test(p)) return 'Gym'; return p.split(/[\s:,–-]+/)[0].slice(0, 7); };
+const KURZ_GYM = /^(gym|beine?|push|pull|kraft|rumpf|core|oberk)/i, KURZ_REST = /^(frei|ruhe|ruhetag|pause)/i;
+// Bahn-Text: Einheiten mit + trennen, eine Dauer am Ende wird zur zweiten Zeile, z. B. „Locker 30′ + Push“
+const kurzParse = (kz) => String(kz || '').split(/\s*[+/]\s*/).map((e) => e.trim()).filter(Boolean).map((e) => { const m = e.match(/^(.*?)\s+(\d[\d,.–-]*\s?(?:′|'|min)?)$/); const label = m ? m[1] : e, dur = m ? m[2].replace(/\s*min$/, '′').replace(/'$/, '′') : ''; return { label, dur, kind: KURZ_REST.test(label) ? 'rest' : KURZ_GYM.test(label) ? 'gym' : 'run' }; });
+const kurzEl = (ents) => ents.length ? h('span', { class: 'kz' }, ents.map((e) => h('span', { class: 'ke' }, h('b', { text: e.label }), e.dur ? h('small', { text: e.dur }) : null))) : null;
 const isRunPlan = (p) => !!p && !/^(gym|ruhe|ruhetag|frei|pause|krafttraining|dienstreise|reise|urlaub|krank)\b|ausgefallen|^—$/i.test(p.trim());
 
 // ============ Rechnen ============
@@ -223,7 +230,7 @@ function renderHeute(R) {
   const di = isCur ? (parse(t).getUTCDay() + 6) % 7 : -1;
   const wk = R.filter((r) => monday(r.datum) === mo);
   const km = wk.reduce((a, r) => a + (r.km || 0), 0);
-  const plan = planFor(mo);
+  const plan = planFor(mo), kurz = planKurz(mo);
   const planned = TAGE.filter((k) => isRunPlan(plan[k])).length;
   const doneRuns = new Set(wk.map((r) => r.datum)).size;
   let next = null;
@@ -247,18 +254,20 @@ function renderHeute(R) {
   for (let i = 0; i < 7; i++) {
     const day = addDays(mo, i), dr = wk.filter((r) => r.datum === day), p = plan[TAGE[i]] || '';
     const isNext = isCur && next && next.i === i, isToday = day === t;
+    const ents = kurzParse(kurz[TAGE[i]] || kurzAuto(p)), kz = kurzEl(ents);
+    const ics = (fb) => h('span', { class: 'ics' }, ...(ents.length ? [...new Set(ents.map((e) => e.kind))] : [fb]).map((k) => icon(k === 'gym' ? 'gym' : k === 'rest' ? 'moon' : 'run', 'ic')));
     let cls = 'lane', content;
     if (dr.length) {
       const k = dr.reduce((a, r) => a + (r.km || 0), 0), main = dr.slice().sort((a, b2) => (b2.km || 0) - (a.km || 0))[0];
-      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: de(k, k >= 10 ? 0 : 1) })];
+      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: de(k, k >= 10 ? 0 : 1) }), kz];
       lanes.append(h('button', { class: 'lane run' + (isToday ? ' today' : ''), type: 'button', style: '--i:' + (li++) + ';--c:' + TYPC[typKey(main.typ)], 'aria-label': TAGN[i] + ': ' + runTitle(main) + ', ' + de(k, 1) + ' km', onclick: () => openDetail(main.id) }, content));
       continue;
     }
-    if (isNext) { cls += ' next'; content = [h('span', { class: 'dn', text: TAGN[i] }), icon('run', 'ic')]; }
-    else if (/gym|kraft/i.test(p)) { cls += ' gym'; content = [h('span', { class: 'dn', text: TAGN[i] }), icon('gym', 'ic')]; }
-    else if (day < t && isRunPlan(p)) { cls += ' missed'; content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: '–' })]; }
-    else if (isRunPlan(p)) { cls += future ? ' next' : ''; content = [h('span', { class: 'dn', text: TAGN[i] }), icon('run', 'ic')]; }
-    else { content = [h('span', { class: 'dn', text: TAGN[i] }), icon('moon', 'ic')]; }
+    if (isNext) { cls += ' next'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz]; }
+    else if (/gym|kraft/i.test(p)) { cls += ' gym'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('gym'), kz]; }
+    else if (day < t && isRunPlan(p)) { cls += ' missed'; content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: '–' }), kz]; }
+    else if (isRunPlan(p)) { cls += future ? ' next' : ''; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz]; }
+    else { content = [h('span', { class: 'dn', text: TAGN[i] }), ics('rest'), kz]; }
     lanes.append(h('div', { class: cls + (isToday ? ' today' : ''), role: 'img', 'aria-label': TAGN[i] + ': ' + (p || 'nichts geplant') }, content));
   }
   const track = h('div', { class: 'track' }, lanes);
@@ -825,18 +834,18 @@ function fillPlan() {
   const cur = monday(todayIso()), off = Math.round((+parse(planWeek) - +parse(cur)) / (7 * DAY));
   const sw = (d) => { planWeek = addDays(planWeek, d); fillPlan(); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); };
   $('#p-week').replaceChildren(weekNav(off, planWeek, () => sw(-7), () => sw(7), off > -52, off < WK_MAX, null));
-  const p = planFor(planWeek), dt = planDetails(planWeek);
+  const p = planFor(planWeek), dt = planDetails(planWeek), kk = planKurz(planWeek);
   $('#p-days').replaceChildren(...TAGE.map((k, i) => {
     const ta = h('textarea', { id: 'pd-' + k, class: 'pdtl', maxlength: '1500', rows: '2', placeholder: 'Details, z. B. Einlaufen, Tempo, Pace, Auslaufen', 'aria-label': 'Details ' + WTAG[(i + 1) % 7] });
     ta.value = dt[k] || ''; ta.addEventListener('input', () => growTa(ta));
-    return h('div', { class: 'f pday' }, h('label', { for: 'p-' + k, text: WTAG[(i + 1) % 7] + ', ' + dShort(addDays(planWeek, i)) }), h('input', { id: 'p-' + k, type: 'text', maxlength: '80', value: p[k] || '', placeholder: i === 0 ? 'z. B. Ruhetag' : '' }), ta);
+    return h('div', { class: 'f pday' }, h('label', { for: 'p-' + k, text: WTAG[(i + 1) % 7] + ', ' + dShort(addDays(planWeek, i)) }), h('div', { class: 'ptitle' }, h('input', { id: 'p-' + k, type: 'text', maxlength: '80', value: p[k] || '', placeholder: i === 0 ? 'z. B. Ruhetag' : '' }), h('input', { id: 'pk-' + k, class: 'pkurz', type: 'text', maxlength: '40', value: kk[k] || '', placeholder: 'Bahn-Text, z. B. Locker 30′ + Push', 'aria-label': 'Text für die Wochenbahn, z. B. Locker 30′ + Push' })), ta);
   }));
 }
 $('#f-plan').addEventListener('submit', (e) => {
   e.preventDefault();
-  const tage = {}, details = {};
-  TAGE.forEach((k) => { const v = $('#p-' + k).value.trim(); if (v) tage[k] = v; const d = $('#pd-' + k).value.trim(); if (d) details[k] = d; });
-  if (Object.keys(tage).length || Object.keys(details).length) store.plan[planWeek] = Object.keys(details).length ? { tage, details } : { tage }; else delete store.plan[planWeek];
+  const tage = {}, details = {}, kurz = {};
+  TAGE.forEach((k) => { const v = $('#p-' + k).value.trim(); if (v) tage[k] = v; const d = $('#pd-' + k).value.trim(); if (d) details[k] = d; const z = $('#pk-' + k).value.trim(); if (z) kurz[k] = z; });
+  if (Object.keys(tage).length || Object.keys(details).length) { const o = { tage }; if (Object.keys(details).length) o.details = details; if (Object.keys(kurz).length) o.kurz = kurz; store.plan[planWeek] = o; } else delete store.plan[planWeek];
   if (!save()) return;
   closeSheet($('#s-plan')); toast('Plan gespeichert'); render();
 });
@@ -946,10 +955,10 @@ function showPreview(d) {
   });
   Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); items.push({ kind: 'ziel', id, data: { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }, label: 'Wettkampf: ' + z.name, neu: !store.ziele[id] }); });
   P.forEach(([k, v]) => {
-    const tage = {}, details = {};
-    TAGE.forEach((d2) => { if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
+    const tage = {}, details = {}, kurz = {};
+    TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
     const nd = Object.keys(details).length;
-    items.push({ kind: 'plan', id: monday(k), data: nd ? { tage, details } : { tage }, label: 'Wochenplan ab ' + dShort(monday(k)) + (nd ? ' mit Details' : ''), neu: !store.plan[monday(k)] });
+    items.push({ kind: 'plan', id: monday(k), data: Object.assign({ tage }, nd ? { details } : {}, Object.keys(kurz).length ? { kurz } : {}), label: 'Wochenplan ab ' + dShort(monday(k)) + (nd ? ' mit Details' : ''), neu: !store.plan[monday(k)] });
   });
   pending = items;
   const shown = items.slice(0, 40);
