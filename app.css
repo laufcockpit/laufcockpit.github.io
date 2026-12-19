@@ -387,3 +387,10 @@ dialog.sheet::backdrop{background:rgba(42,29,36,.42)}
 .rp li.on{background:var(--surface-2)}
 .rp .what small{white-space:normal}
 .rp .row{width:100%}
+
+/* Ernährung: Bedarf heute */
+.ern-big{display:flex;align-items:baseline;gap:8px;margin:2px 0 4px}
+.ern-big .n{font-family:var(--num);font-weight:700;font-size:56px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em;color:var(--ink)}
+.ern-big small{font-size:18px;font-weight:600;color:var(--ink-2)}
+.ern-sub{font-size:14px;color:var(--muted);margin-bottom:14px}
+.pdet .ern-l{font-size:14px;color:var(--ink-2)} .pdet .ern-l b{color:var(--ink)}

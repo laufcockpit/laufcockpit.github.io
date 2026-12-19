@@ -45,22 +45,23 @@ async function decrypt(text, pass) {
 }
 
 // ---- Zusammenführen ----
-// Zustand: { laeufe, ziele, plan, ts: {schlüssel: ms}, dead: {schlüssel: ms} }, Schlüssel: l:<id>, z:<id>, p:<montag>
+// Zustand: { laeufe, ziele, plan, einst, ts: {schlüssel: ms}, dead: {schlüssel: ms} }, Schlüssel: l:<id>, z:<id>, p:<montag>
 function flat(s) {
   const o = {};
   Object.keys(s.laeufe || {}).forEach((id) => { o['l:' + id] = s.laeufe[id]; });
   Object.keys(s.ziele || {}).forEach((id) => { o['z:' + id] = s.ziele[id]; });
   Object.keys(s.plan || {}).forEach((id) => { o['p:' + id] = s.plan[id]; });
+  Object.keys(s.einst || {}).forEach((id) => { o['e:' + id] = s.einst[id]; });
   return o;
 }
-function put(out, k, v) { const g = k[0], id = k.slice(2); (g === 'l' ? out.laeufe : g === 'z' ? out.ziele : out.plan)[id] = v; }
+function put(out, k, v) { const g = k[0], id = k.slice(2); (g === 'l' ? out.laeufe : g === 'z' ? out.ziele : g === 'e' ? out.einst : out.plan)[id] = v; }
 function rec(s, F, k) {
   if (Object.prototype.hasOwnProperty.call(F, k)) return { del: false, t: (s.ts && s.ts[k]) || 1, val: F[k] };
   const d = s.dead && s.dead[k];
   return d ? { del: true, t: d } : { del: true, t: 0 };
 }
 function merge(local, remote, now) {
-  const A = flat(local), B = flat(remote), out = { laeufe: {}, ziele: {}, plan: {}, ts: {}, dead: {} };
+  const A = flat(local), B = flat(remote), out = { laeufe: {}, ziele: {}, plan: {}, einst: {}, ts: {}, dead: {} };
   const keys = new Set([...Object.keys(A), ...Object.keys(B), ...Object.keys(local.dead || {}), ...Object.keys(remote.dead || {})]);
   keys.forEach((k) => {
     const a = rec(local, A, k), b = rec(remote, B, k);
@@ -73,7 +74,7 @@ function merge(local, remote, now) {
   });
   return out;
 }
-const normalize = (s) => { const ts = Object.assign({}, s.ts); Object.keys(flat(s)).forEach((k) => { if (!ts[k]) ts[k] = 1; }); return { laeufe: s.laeufe || {}, ziele: s.ziele || {}, plan: s.plan || {}, ts, dead: s.dead || {} }; };
+const normalize = (s) => { const ts = Object.assign({}, s.ts); Object.keys(flat(s)).forEach((k) => { if (!ts[k]) ts[k] = 1; }); return { laeufe: s.laeufe || {}, ziele: s.ziele || {}, plan: s.plan || {}, einst: s.einst || {}, ts, dead: s.dead || {} }; };
 
 // ---- GitHub ----
 const api = (cfg, path) => 'https://api.github.com/repos/' + cfg.repo + path;

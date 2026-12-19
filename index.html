@@ -135,6 +135,29 @@
   </form>
 </dialog>
 
+<!-- Ernährung -->
+<dialog class="sheet" id="s-ern" aria-labelledby="s-ern-t">
+  <form id="f-ern" novalidate style="display:contents">
+    <div class="sheet-h"><h2 id="s-ern-t">Ernährung</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="sheet-b">
+      <div class="fs">
+        <div class="f"><label for="e-gr">Größe in cm</label><input id="e-gr" type="text" inputmode="numeric" placeholder="z. B. 180"></div>
+        <div class="f"><label for="e-gw">Gewicht in kg</label><input id="e-gw" type="text" inputmode="decimal" placeholder="z. B. 75"></div>
+        <div class="f"><label for="e-al">Alter in Jahren</label><input id="e-al" type="text" inputmode="numeric" placeholder="z. B. 35"></div>
+        <div class="f"><span class="lab" id="l-alltag">Alltag ohne Training</span><div class="chips" data-chips="alltag" role="group" aria-labelledby="l-alltag"><button type="button" data-v="1.3">1,30 sitzend</button><button type="button" data-v="1.35">1,35 normal</button><button type="button" data-v="1.45">1,45 aktiv</button><button type="button" data-v="1.55">1,55 sehr aktiv</button></div></div>
+        <div class="f"><span class="lab" id="l-diaet">Diät</span><div class="chips" data-chips="diaet" role="group" aria-labelledby="l-diaet"><button type="button" data-v="0">Aus</button><button type="button" data-v="1">An</button></div></div>
+        <div id="e-diet" class="fs" hidden>
+          <div class="f"><span class="lab" id="l-defizit">Defizit pro Tag in kcal</span><div class="chips" data-chips="defizit" role="group" aria-labelledby="l-defizit"><button type="button" data-v="200">200</button><button type="button" data-v="300">300</button><button type="button" data-v="400">400</button><button type="button" data-v="500">500</button></div></div>
+          <div class="f"><span class="lab" id="l-pause">Am Long-Run-Tag und am Tag davor</span><div class="chips" data-chips="pause" role="group" aria-labelledby="l-pause"><button type="button" data-v="1">Defizit aussetzen</button><button type="button" data-v="0">Defizit beibehalten</button></div></div>
+        </div>
+      </div>
+      <p class="hint">Die Werte bleiben auf deinen Geräten. Sie dienen nur dazu, den Tagesbedarf grob auszurechnen, auf ein paar Kilo oder Zentimeter kommt es nicht an.</p>
+      <p class="err" id="e-err" role="alert"></p>
+    </div>
+    <div class="sheet-f"><button type="submit" class="btn">Speichern</button></div>
+  </form>
+</dialog>
+
 <!-- Wochenplan -->
 <dialog class="sheet" id="s-plan" aria-labelledby="s-plan-t">
   <form id="f-plan" novalidate style="display:contents">

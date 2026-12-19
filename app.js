@@ -64,17 +64,17 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '12 (19.12.2026)';
-const store = { laeufe: {}, ziele: {}, plan: {} };
+const APP_VERSION = '13 (19.12.2026)';
+const store = { laeufe: {}, ziele: {}, plan: {}, einst: {} };
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
+  try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; store.einst = d.einst || {}; } }
   catch (e) { toast('Gespeicherte Daten ließen sich nicht lesen.'); }
 }
 const META_KEY = 'laufcockpit.sync.meta', CFG_KEY = 'laufcockpit.sync.cfg';
 let meta = { h: {}, ts: {}, dead: {} };   // pro Eintrag: Hash, Änderungszeit, Löschzeit (für den Geräte-Abgleich)
 let cfg = null;                            // Zugang zum Abgleich (nur auf diesem Gerät)
 const S = { busy: false, err: '', again: false, timer: null };
-const syncKeys = () => { const o = {}; Object.keys(store.laeufe).forEach((id) => { o['l:' + id] = store.laeufe[id]; }); Object.keys(store.ziele).forEach((id) => { o['z:' + id] = store.ziele[id]; }); Object.keys(store.plan).forEach((id) => { o['p:' + id] = store.plan[id]; }); return o; };
+const syncKeys = () => { const o = {}; Object.keys(store.laeufe).forEach((id) => { o['l:' + id] = store.laeufe[id]; }); Object.keys(store.ziele).forEach((id) => { o['z:' + id] = store.ziele[id]; }); Object.keys(store.plan).forEach((id) => { o['p:' + id] = store.plan[id]; }); Object.keys(store.einst).forEach((id) => { o['e:' + id] = store.einst[id]; }); return o; };
 function loadMeta() {
   let raw = null; try { raw = JSON.parse(localStorage.getItem(META_KEY)); } catch (e) {}
   if (raw && raw.h && raw.ts) { meta = { h: raw.h, ts: raw.ts, dead: raw.dead || {} }; return; }
@@ -91,7 +91,7 @@ function stampChanges() {
   Object.keys(meta.h).forEach((k) => { if (!(k in K)) { delete meta.h[k]; delete meta.ts[k]; meta.dead[k] = now; } });
 }
 function persist() {
-  localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan }));
+  localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst }));
   localStorage.setItem(META_KEY, JSON.stringify(meta));
 }
 function save() {
@@ -293,6 +293,7 @@ function renderHeute(R) {
       const open = R_.openDays.has(day);
       const pid = 'pd-' + day;
       const panel = h('div', { class: 'pdet', id: pid, hidden: !open },
+        ernLine(day),
         dt ? h('p', { class: 'ptxt', text: dt }) : (!dr.length ? h('p', { class: 'ptxt none' }, 'Für diesen Tag sind noch keine Details hinterlegt. ', h('button', { class: 'link', type: 'button', onclick: () => openPlan(mo) }, 'Details ergänzen')) : null),
         dr.map((r) => h('button', { class: 'prun', type: 'button', onclick: () => openDetail(r.id) }, typDot(r.typ), h('span', null, h('b', { text: 'Gelaufen: ' + runTitle(r) }), h('small', { text: [r.km ? de(r.km, 2) + ' km' : null, r.dauer_s ? dur(r.dauer_s) : null, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? r.hf + ' bpm' : null].filter(Boolean).join(', ') })), h('span', { class: 'go', 'aria-hidden': 'true', text: '›' }))));
       const btn = h('button', { class: 'prow', type: 'button', 'aria-expanded': String(open), 'aria-controls': pid, onclick: () => { const o = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(o)); panel.hidden = !o; if (o) R_.openDays.add(day); else R_.openDays.delete(day); } }, cells);
@@ -302,6 +303,7 @@ function renderHeute(R) {
   }
   hero.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => openPlan(mo) }, Object.keys(plan).length ? 'Plan bearbeiten' : 'Plan anlegen')));
   root.append(hero);
+  root.append(ernCard(t));
   const cwk = R.filter((r) => monday(r.datum) === cmo), ckm = cwk.reduce((a, r) => a + (r.km || 0), 0);
 
   // Kennzahlen
@@ -516,6 +518,7 @@ function renderKoerper(R) {
       h('span')));
   })));
   else root.append(h('div', { class: 'panel empty', text: 'Noch keine Einträge.' }));
+  root.append(ernPanel());
   $('#v-koerper').replaceChildren(root);
   chartFerse(host, ro, R);
 }
@@ -548,6 +551,106 @@ function chartFerse(host, ro, R) {
   const lastM = M[M.length - 1] || RR[RR.length - 1];
   show(lastM);
 }
+
+
+// ============ Ernährung (Tagesbedarf, grob) ============
+const ERN_DEF = { alltag: 1.35, defizit: 300, pause_long: true, diaet: false };
+const ERN_KJ = { lauf: 0.9, locker: 0.135, quali: 0.145, gym: 0.04 };   // netto über dem Ruhebedarf: kcal je kg und km bzw. je kg und Minute
+function cleanErn(p) {
+  if (!p || typeof p !== 'object') return null;
+  const n = (v, lo, hi) => { v = +v; return isFinite(v) && v >= lo && v <= hi ? v : null; };
+  const gr = n(p.groesse_cm, 120, 230), gw = n(p.gewicht_kg, 30, 200), al = n(p.alter, 14, 99);
+  if (!gr || !gw || !al) return null;
+  const df = n(p.defizit, 0, 700);
+  return { groesse_cm: Math.round(gr), gewicht_kg: Math.round(gw * 10) / 10, alter: Math.round(al), alltag: n(p.alltag, 1.1, 2) || ERN_DEF.alltag, diaet: !!p.diaet, defizit: df == null ? ERN_DEF.defizit : Math.round(df / 50) * 50, pause_long: p.pause_long !== false };
+}
+const ernProfil = () => { const p = store.einst.ernaehrung; return p && p.gewicht_kg > 0 && p.groesse_cm > 0 && p.alter > 0 ? Object.assign({}, ERN_DEF, p) : null; };
+const ernGrund = (p) => 10 * p.gewicht_kg + 6.25 * p.groesse_cm - 5 * p.alter + 5;   // Mifflin-St Jeor, Männer
+const r50 = (v) => Math.round(v / 50) * 50, r5 = (v) => Math.round(v / 5) * 5;
+function minOf(t, strict) { const m = String(t || '').replace(/,/g, '.').match(strict ? /(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?\s*(?:min|′|')/ : /(\d+(?:\.\d+)?)(?:\s*[–-]\s*(\d+(?:\.\d+)?))?/); if (!m) return null; const a = +m[1], b = m[2] ? +m[2] : a; return (a + b) / 2; }
+function ernUnits(day) {
+  const mo = monday(day), k = TAGE[(parse(day).getUTCDay() + 6) % 7], p = planFor(mo)[k] || '';
+  const ents = kurzParse(planKurz(mo)[k] || kurzAuto(p)).filter((e) => e.kind !== 'rest');
+  return ents.map((e) => {
+    let min = minOf(e.dur, false); if (min == null && ents.length === 1) min = minOf(p, true);
+    const ctx = e.label + ' ' + (ents.length === 1 ? p : '');
+    const long = e.kind === 'run' && /long/i.test(ctx), quali = e.kind === 'run' && !long && /fartlek|schwelle|tempo|intervall|progress|berg|quali|vo2|renn|steiger/i.test(ctx);
+    if (min == null) min = e.kind === 'gym' ? (/rumpf|core/i.test(e.label) ? 15 : 45) : 40;
+    return { label: e.label, kind: e.kind, long, quali, min };
+  });
+}
+function ernTag(day) {
+  const p = ernProfil(); if (!p) return null;
+  const kg = p.gewicht_kg, grund = ernGrund(p), basis = grund * p.alltag, units = ernUnits(day);
+  const done = Object.values(store.laeufe).filter((r) => r.datum === day), parts = [];
+  if (done.length) parts.push(['Lauf', done.reduce((a, r) => a + (r.km ? r.km * ERN_KJ.lauf * kg : r.dauer_s ? r.dauer_s / 60 * ERN_KJ.locker * kg : 0), 0)]);
+  units.forEach((u) => { if (u.kind === 'gym') parts.push([u.label, u.min * ERN_KJ.gym * kg]); else if (!done.length) parts.push([u.label, u.min * (u.quali ? ERN_KJ.quali : ERN_KJ.locker) * kg]); });
+  const train = parts.reduce((a, x) => a + x[1], 0), bedarf = r50(basis + train);
+  const long = units.some((u) => u.long) || done.some((r) => r.typ === 'Long'), run = done.length > 0 || units.some((u) => u.kind === 'run'), gym = units.some((u) => u.kind === 'gym');
+  const quali = units.some((u) => u.quali) || done.some((r) => r.typ === 'Qualität' || r.typ === 'Wettkampf');
+  const typ = long ? 'Long Run' : run && gym ? 'Lauf und Gym' : run ? (quali ? 'Qualitätslauf' : 'Lauftag') : gym ? 'Gym-Tag' : 'Ruhetag';
+  const pause = p.diaet && p.pause_long && (long || ernUnits(addDays(day, 1)).some((u) => u.long)), aktiv = p.diaet && !pause;
+  const ziel = aktiv ? r50(Math.max(bedarf - p.defizit, grund * 1.2)) : bedarf;
+  const prot = r5(kg * (aktiv ? 1.9 : 1.7)), fat = r5(Math.max(kg, ziel * 0.25 / 9)), carb = r5(Math.max(0, (ziel - prot * 4 - fat * 9) / 4));
+  return { bedarf, ziel, aktiv, pause, diaet: p.diaet, typ, long, prot, fat, carb, train: Math.round(train), basis: Math.round(basis), parts };
+}
+function ernMacroDl(t) {
+  const kv = (k, v) => h('div', null, h('dt', { text: k }), h('dd', null, String(v), h('small', { text: 'g' })));
+  return h('dl', { class: 'kv k3' }, kv('Eiweiß', t.prot), kv('Kohlenhydrate', t.carb), kv('Fett', t.fat));
+}
+function ernCard(day) {
+  const t = ernTag(day), sec = h('section', { class: 'panel ern' });
+  if (!t) {
+    sec.append(h('div', { class: 'panel-h' }, h('h2', { text: 'Bedarf heute' })), h('p', { class: 'hint', style: 'margin-bottom:12px', text: 'Grober Tagesbedarf aus deinem Plan, mit Eiweiß, Kohlenhydraten und Fett. Dafür brauche ich Größe, Gewicht und Alter.' }), h('button', { class: 'btn ghost', type: 'button', onclick: () => openErn() }, 'Ernährung einrichten'));
+    return sec;
+  }
+  sec.append(h('div', { class: 'panel-h' }, h('h2', { text: 'Bedarf heute' }), tag(t.typ, 'dusk')));
+  sec.append(h('div', { class: 'ern-big' }, h('span', { class: 'n', text: de(t.aktiv ? t.ziel : t.bedarf, 0) }), h('small', { text: 'kcal' })));
+  sec.append(h('p', { class: 'ern-sub', text: t.aktiv ? 'Diät: Bedarf ' + de(t.bedarf, 0) + ', Ziel mit Defizit ' + de(t.ziel, 0) + ' kcal' : t.diaet && t.pause ? 'Diät pausiert (Long-Run-Tag oder Vortag)' : 'Grobe Schätzung, ±10 %' }));
+  sec.append(ernMacroDl(t));
+  sec.append(h('div', { class: 'btnrow' }, h('button', { class: 'link', type: 'button', onclick: () => openErn() }, 'Ernährung bearbeiten')));
+  return sec;
+}
+function ernLine(day) {
+  const t = ernTag(day); if (!t) return null;
+  return h('p', { class: 'ptxt ern-l' }, h('b', { text: (t.aktiv ? 'Ziel ca. ' + de(t.ziel, 0) : 'Bedarf ca. ' + de(t.bedarf, 0)) + ' kcal' }), ', Eiweiß ' + t.prot + ' g, Kohlenhydrate ' + t.carb + ' g, Fett ' + t.fat + ' g' + (t.aktiv ? ' (Bedarf ' + de(t.bedarf, 0) + ')' : ''));
+}
+function ernPanel() {
+  const p = ernProfil();
+  const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Ernährung' }), h('span', { class: 'aside', text: p ? (p.diaet ? 'Diät an' : 'Diät aus') : 'noch nicht eingerichtet' })));
+  if (p) {
+    const g = ernGrund(p), kv = (k, v, u) => h('div', null, h('dt', { text: k }), h('dd', null, v, u ? h('small', { text: u }) : null));
+    sec.append(h('dl', { class: 'kv k3' }, kv('Grundumsatz', de(r50(g), 0), 'kcal'), kv('Ruhetag', de(r50(g * p.alltag), 0), 'kcal'), kv('Alltag', de(p.alltag, 2))));
+  } else sec.append(h('p', { class: 'hint', style: 'margin-bottom:12px', text: 'Größe, Gewicht und Alter eintragen, dann rechnet die App den Tagesbedarf aus deinem Plan.' }));
+  sec.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => openErn() }, p ? 'Ernährung bearbeiten' : 'Ernährung einrichten')));
+  sec.append(h('details', { style: 'margin-top:12px' }, h('summary', { style: 'font-weight:700;cursor:pointer;min-height:28px' }, 'Wie der Bedarf entsteht'),
+    h('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:10px;font-size:15px;color:var(--ink-2)' },
+      h('p', { text: 'Grundumsatz nach Mifflin-St Jeor aus Größe, Gewicht und Alter, mal Alltagsfaktor für den Tag ohne Training. Dazu kommt das Training aus deinem Plan, jeweils netto über dem Ruhebedarf.' }),
+      h('p', { text: 'Laufen: 0,9 kcal je kg und km, abgeleitet aus deinen Garmin-Läufen nach Abzug des Grundumsatzes. Ist ein Lauf eingetragen, zählt der echte Lauf statt des Plans. Gym: bewusst konservativ 0,04 kcal je kg und Minute, also etwa 140 kcal für 50 Minuten.' }),
+      h('p', { text: 'Eiweiß 1,7 g je kg (mit Diät 1,9), Fett mindestens 1 g je kg und etwa 25 % der Energie, der Rest sind Kohlenhydrate. Das sind Richtwerte, keine Vorgaben. Alles ist auf 5 g bzw. 50 kcal gerundet und kann um etwa 10 % danebenliegen.' }),
+      h('p', { text: 'Die Diät rechnet nur, wenn du sie einschaltest. Dann zieht sie das gewählte Defizit ab (nie unter 1,2 × Grundumsatz) und kann am Long-Run-Tag und am Tag davor pausieren.' }))));
+  return sec;
+}
+const fe = $('#f-ern');
+function openErn() {
+  const p = ernProfil();
+  $('#e-gr').value = p ? p.groesse_cm : ''; $('#e-gw').value = p ? de(p.gewicht_kg, 1).replace(/,0$/, '') : ''; $('#e-al').value = p ? p.alter : '';
+  const q = p || ERN_DEF;
+  chipsSet('alltag', ['1.3', '1.35', '1.45', '1.55'].includes(String(q.alltag)) ? String(q.alltag) : '1.35', fe);
+  chipsSet('diaet', q.diaet ? '1' : '0', fe); chipsSet('defizit', String(q.defizit), fe); chipsSet('pause', q.pause_long ? '1' : '0', fe);
+  $('#e-diet').hidden = !q.diaet; $('#e-err').textContent = '';
+  openSheet($('#s-ern'));
+}
+$('[data-chips="diaet"]', fe).addEventListener('change', () => { $('#e-diet').hidden = chipsGet('diaet', fe) !== '1'; });
+fe.addEventListener('submit', (e) => {
+  e.preventDefault(); const err = $('#e-err'); err.textContent = '';
+  const num = (id) => parseFloat(String($(id).value).trim().replace(',', '.'));
+  const d = cleanErn({ groesse_cm: num('#e-gr'), gewicht_kg: num('#e-gw'), alter: num('#e-al'), alltag: +chipsGet('alltag', fe) || 1.35, diaet: chipsGet('diaet', fe) === '1', defizit: +chipsGet('defizit', fe) || 300, pause_long: chipsGet('pause', fe) !== '0' });
+  if (!d) { err.textContent = 'Bitte Größe in cm, Gewicht in kg und Alter in Jahren eintragen.'; return; }
+  store.einst.ernaehrung = d;
+  if (!save()) return;
+  closeSheet($('#s-ern')); toast('Ernährung gespeichert'); render();
+});
 
 // ============ ZIEL ============
 const RP_ART = ['flach', 'auf', 'steil', 'ab'];
@@ -802,7 +905,7 @@ $$('dialog.sheet').forEach((d) => {
 function chipsGet(name, root) { const b = $('[data-chips="' + name + '"] [aria-pressed="true"]', root); return b ? b.dataset.v : null; }
 function chipsSet(name, val, root) { $$('[data-chips="' + name + '"] button', root).forEach((b) => b.setAttribute('aria-pressed', String(val != null && b.dataset.v === String(val)))); }
 $$('[data-chips]').forEach((grp) => {
-  const single = ['typ', 'ort', 'dist'].includes(grp.dataset.chips);
+  const single = ['typ', 'ort', 'dist', 'alltag', 'diaet', 'defizit', 'pause'].includes(grp.dataset.chips);
   $$('button', grp).forEach((b) => { b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', () => {
     const on = b.getAttribute('aria-pressed') === 'true';
     if (on && single) return;
@@ -959,7 +1062,7 @@ $('#m-week').addEventListener('click', async () => {
   catch (e) { closeSheet($('#s-data'), false, true); setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste').hidden = true; }, 30); }
 });
 $('#m-backup').addEventListener('click', () => {
-  const data = { app: 'laufcockpit', version: 1, exportiert: new Date().toISOString(), laeufe: store.laeufe, ziele: store.ziele, plan: store.plan };
+  const data = { app: 'laufcockpit', version: 1, exportiert: new Date().toISOString(), laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = h('a', { href: URL.createObjectURL(blob), download: 'laufcockpit-backup-' + todayIso() + '.json' });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -972,7 +1075,7 @@ $('#m-file').addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || !d.laeufe) throw new Error('kein Lauf-Cockpit-Backup');
-    const payload = { laeufe: Array.isArray(d.laeufe) ? d.laeufe : Object.entries(d.laeufe).map(([id, r]) => ({ ...r, id })), ziele: d.ziele ? (Array.isArray(d.ziele) ? d.ziele : Object.entries(d.ziele).map(([id, z]) => ({ ...z, id }))) : [], plan: d.plan || {} };
+    const payload = { laeufe: Array.isArray(d.laeufe) ? d.laeufe : Object.entries(d.laeufe).map(([id, r]) => ({ ...r, id })), ziele: d.ziele ? (Array.isArray(d.ziele) ? d.ziele : Object.entries(d.ziele).map(([id, z]) => ({ ...z, id }))) : [], plan: d.plan || {}, profil: d.einst && d.einst.ernaehrung };
     closeSheet($('#s-data'), false, true);
     setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Backup laden'; showPreview(payload); }, 30);
   } catch (er) { toast('Die Datei ist kein gültiges Backup.'); }
@@ -981,7 +1084,7 @@ $('#m-wipe').addEventListener('click', () => {
   const w = $('#m-wipe');
   if (!w.dataset.armed) { w.dataset.armed = '1'; $('#m-wipe-t').textContent = 'Wirklich alles löschen?'; $('#m-wipe-s').textContent = 'Noch einmal tippen. Speichere vorher ein Backup, wenn du die Daten behalten willst.'; return; }
   const synced = !!cfg; cfg = null; saveCfg(); S.err = '';
-  store.laeufe = {}; store.ziele = {}; store.plan = {}; meta = { h: {}, ts: {}, dead: {} }; try { persist(); } catch (e) {}
+  store.laeufe = {}; store.ziele = {}; store.plan = {}; store.einst = {}; meta = { h: {}, ts: {}, dead: {} }; try { persist(); } catch (e) {}
   closeSheet($('#s-data')); toast(synced ? 'Alle Daten gelöscht, Abgleich getrennt' : 'Alle Daten gelöscht'); render();
 });
 
@@ -1040,7 +1143,8 @@ function showPreview(d) {
   const L = (d.laeufe || []).map((r) => ({ id: r.id, r: cleanRun(r) })).filter((x) => x.r);
   const Z = (d.ziele || []).filter((z) => z && z.name && /^\d{4}-\d{2}-\d{2}$/.test(z.datum) && +z.distanz_km > 0 && +z.zielzeit_s > 0);
   const P = d.plan && typeof d.plan === 'object' ? Object.entries(d.plan).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.tage) : [];
-  if (!L.length && !Z.length && !P.length) { $('#i-err').textContent = 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
+  const E = cleanErn(d.profil);
+  if (!L.length && !Z.length && !P.length && !E) { $('#i-err').textContent = 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
   const items = [];
   L.forEach(({ id, r }) => {
     let tid = id && /^[\w\-]+$/.test(id) ? id : r.datum;
@@ -1049,6 +1153,7 @@ function showPreview(d) {
     items.push({ kind: 'lauf', id: tid, data: r, label: dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), neu: !store.laeufe[tid] });
   });
   Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; const hp = cleanHoehe(z.hoehe); if (hp) gd.hoehe = hp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 400); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
+  if (E) items.push({ kind: 'einst', id: 'ernaehrung', data: E, label: 'Ernährung: ' + E.groesse_cm + ' cm, ' + de(E.gewicht_kg, 1).replace(/,0$/, '') + ' kg, ' + E.alter + ' Jahre', neu: !store.einst.ernaehrung });
   P.forEach(([k, v]) => {
     const tage = {}, details = {}, kurz = {};
     TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
@@ -1065,7 +1170,7 @@ $('#i-code').addEventListener('input', () => { clearTimeout(tryCode.t); tryCode.
 $('#i-paste').addEventListener('click', async () => { try { $('#i-code').value = await navigator.clipboard.readText(); tryCode(); } catch (e) { $('#i-err').textContent = 'Kein Zugriff auf die Zwischenablage. Füge den Code von Hand ins Feld ein.'; } });
 $('#i-apply').addEventListener('click', () => {
   if (!pending) return;
-  pending.forEach((it) => { if (it.kind === 'lauf') store.laeufe[it.id] = it.data; else if (it.kind === 'ziel') store.ziele[it.id] = it.data; else store.plan[it.id] = it.data; });
+  pending.forEach((it) => { if (it.kind === 'lauf') store.laeufe[it.id] = it.data; else if (it.kind === 'ziel') store.ziele[it.id] = it.data; else if (it.kind === 'einst') store.einst[it.id] = it.data; else store.plan[it.id] = it.data; });
   if (!save()) return;
   const n = pending.length; pending = null;
   closeSheet($('#s-import')); toast(plural(n, 'Eintrag', 'Einträge') + ' übernommen'); render();
@@ -1074,10 +1179,10 @@ $('#i-apply').addEventListener('click', () => {
 // ============ Geräte-Abgleich ============
 function localState() {
   const ts = Object.assign({}, meta.ts); Object.keys(syncKeys()).forEach((k) => { if (!ts[k]) ts[k] = 1; });
-  return { laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, ts, dead: meta.dead };
+  return { laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst, ts, dead: meta.dead };
 }
 function applyMerged(m) {
-  store.laeufe = m.laeufe; store.ziele = m.ziele; store.plan = m.plan; meta.ts = m.ts; meta.dead = m.dead;
+  store.laeufe = m.laeufe; store.ziele = m.ziele; store.plan = m.plan; store.einst = m.einst || {}; meta.ts = m.ts; meta.dead = m.dead;
   meta.h = {}; const K = syncKeys(); Object.keys(K).forEach((k) => { meta.h[k] = LCSync.hash(LCSync.canon(K[k])); });
   try { persist(); } catch (e) {}
   if (openSheetEl) staleRender = true; else render();
