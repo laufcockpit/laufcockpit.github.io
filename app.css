@@ -369,3 +369,21 @@ dialog.sheet::backdrop{background:rgba(42,29,36,.42)}
 .rp .dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
 .rp .row{padding-bottom:6px}
 .rp-h{margin:0 16px 13px 38px;font-size:14px;line-height:1.4;color:var(--ink-2)}
+
+/* Rennplan: Höhenprofil mit Abschnitten */
+.rpchart svg{overflow:visible}
+.rpc .a{transition:opacity .2s}
+.rpc-flach .a{fill:var(--sunk)} .rpc-flach .l{stroke:#B3A39B}
+.rpc-auf .a{fill:var(--apricot-soft)} .rpc-auf .l{stroke:var(--apricot)}
+.rpc-steil .a{fill:var(--bahn-soft)} .rpc-steil .l{stroke:var(--bahn-fill)}
+.rpc-ab .a{fill:var(--dusk-soft)} .rpc-ab .l{stroke:var(--dusk-fill)}
+.rpc .l{stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.rpc{transition:opacity .2s}
+.rpc.dim{opacity:.32} .rpc.dim .rpl{opacity:0}
+.rpc .rpl.narrow{opacity:0} .rpc.sel .rpl.narrow{opacity:1}
+.chart .rpb{stroke:var(--line-2);stroke-width:1;stroke-dasharray:2 3}
+.chart .rpt{font-family:var(--num);font-weight:700;font-size:14px;fill:var(--ink)}
+.rpchart .hit:focus-visible{outline:2.5px solid var(--dusk);outline-offset:-2px}
+.rp li.on{background:var(--surface-2)}
+.rp .what small{white-space:normal}
+.rp .row{width:100%}

@@ -64,7 +64,7 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '11 (19.12.2026)';
+const APP_VERSION = '12 (19.12.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
@@ -185,7 +185,7 @@ function drawLine(path) { if (!motion()) return; requestAnimationFrame(() => { c
 
 // ============ Navigation ============
 const VIEWS = ['heute', 'training', 'koerper', 'ziel', 'verlauf'];
-const R_ = { openDays: new Set(), wk: 0, view: 'heute', train: 'umfang', verlaufFilter: 'Alle', zielSel: null, strecke: null };
+const R_ = { openDays: new Set(), wk: 0, view: 'heute', train: 'umfang', verlaufFilter: 'Alle', zielSel: null, strecke: null, rpSel: null };
 function go(v) {
   if (!VIEWS.includes(v)) v = 'heute';
   R_.view = v;
@@ -562,22 +562,85 @@ function cleanRennplan(a) {
   }
   return out;
 }
+function cleanHoehe(a) {
+  if (!Array.isArray(a) || a.length < 2) return null;
+  const out = []; let last = -1;
+  for (const p of a.slice(0, 80)) {
+    if (!Array.isArray(p)) return null;
+    const km = +p[0], m = +p[1];
+    if (!(km >= last && km <= 100 && m > -500 && m < 9000)) return null;
+    out.push([Math.round(km * 100) / 100, Math.round(m)]); last = km;
+  }
+  return out;
+}
+function elevAt(H, km) {
+  if (km <= H[0][0]) return H[0][1];
+  for (let i = 1; i < H.length; i++) if (km <= H[i][0]) { const [x0, y0] = H[i - 1], [x1, y1] = H[i]; return x1 === x0 ? y1 : y0 + (y1 - y0) * (km - x0) / (x1 - x0); }
+  return H[H.length - 1][1];
+}
+function segPts(H, von, bis) { return [[von, elevAt(H, von)]].concat(H.filter((p) => p[0] > von && p[0] < bis), [[bis, elevAt(H, bis)]]); }
+const signM = (v) => (v < 0 ? '\u2212' : '+') + Math.abs(Math.round(v)) + ' m';
 function rennplanPanel(g) {
-  const S = g.rennplan, tot = S.reduce((a, x) => a + (x.bis - x.von) * x.pace_s, 0), len = S[S.length - 1].bis - S[0].von;
-  const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Rennplan' }), h('span', { class: 'aside', text: 'Summe ' + dur(tot) })));
+  const S = g.rennplan, H = g.hoehe && g.hoehe.length > 1 ? g.hoehe : null, n = S.length;
+  const cum = []; let c = 0; S.forEach((x) => { c += (x.bis - x.von) * x.pace_s; cum.push(c); });
+  const info = S.map((x) => { const pts = H ? segPts(H, x.von, x.bis) : null; let up = 0, dn = 0; if (pts) for (let k = 1; k < pts.length; k++) { const d = pts[k][1] - pts[k - 1][1]; if (d > 0) up += d; else dn -= d; } return { up, dn, net: pts ? pts[pts.length - 1][1] - pts[0][1] : 0 }; });
+  const hm = (i) => { if (!H) return ''; const x = S[i], q = info[i]; return x.art === 'ab' ? signM(-q.dn) : x.art === 'flach' ? '+' + Math.round(q.up) + '/\u2212' + Math.round(q.dn) + ' m' : signM(q.up); };
+  const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Rennplan' }), h('span', { class: 'aside', text: 'Summe ' + dur(c) })));
   if (g.renn_notiz) sec.append(h('p', { class: 'hint', style: 'margin-bottom:14px', text: g.renn_notiz }));
-  sec.append(h('div', { class: 'rp-strip', role: 'img', 'aria-label': 'Streckenabschnitte im Maßstab: ' + S.map((x) => x.name).join(', ') }, S.map((x) => h('span', { class: 'rp-' + x.art, style: 'flex:' + (x.bis - x.von) }))));
-  sec.append(h('div', { class: 'rp-scale' }, h('span', { text: de(S[0].von, 0) + ' km' }), h('span', { text: de(S[S.length - 1].bis, 1) + ' km' })));
-  let cum = 0;
-  sec.append(h('ul', { class: 'list rp' }, S.map((x) => {
-    cum += (x.bis - x.von) * x.pace_s;
-    return h('li', null,
-      h('div', { class: 'row', style: 'grid-template-columns:minmax(0,1fr) auto' },
-        h('span', { class: 'what' }, h('b', null, h('i', { class: 'dot rp-' + x.art }), h('span', { text: x.name })), h('small', { text: 'km ' + de(x.von, 1) + ' bis ' + de(x.bis, 1) + ', Durchgang ' + dur(cum) })),
+  const host = h('div', { class: 'chart rpchart' }), ro = h('p', { class: 'readout', 'aria-live': 'polite' });
+  if (H) sec.append(host, ro);
+  else { sec.append(h('div', { class: 'rp-strip', role: 'img', 'aria-label': 'Streckenabschnitte im Maßstab: ' + S.map((x) => x.name).join(', ') }, S.map((x) => h('span', { class: 'rp-' + x.art, style: 'flex:' + (x.bis - x.von) }))), h('div', { class: 'rp-scale' }, h('span', { text: de(S[0].von, 0) + ' km' }), h('span', { text: de(S[n - 1].bis, 1) + ' km' }))); ro.hidden = true; }
+  const lis = [], groups = [];
+  const sel = () => (R_.rpSel != null && R_.rpSel < n ? R_.rpSel : null);
+  const pick = (i) => { R_.rpSel = sel() === i ? null : i; apply(); };
+  function apply() {
+    const k = sel();
+    groups.forEach((gr, i) => { gr.classList.toggle('dim', k != null && i !== k); gr.classList.toggle('sel', i === k); });
+    lis.forEach((li, i) => { li.classList.toggle('on', i === k); li.firstChild.setAttribute('aria-pressed', String(i === k)); });
+    if (!H) return;
+    if (k == null) {
+      let up = 0, dn = 0; for (let j = 1; j < H.length; j++) { const d = H[j][1] - H[j - 1][1]; if (d > 0) up += d; else dn -= d; }
+      const top = H.reduce((m, p) => (p[1] > m[1] ? p : m), H[0]);
+      ro.replaceChildren(h('b', { text: 'Ganze Strecke: ' }), 'höchster Punkt ' + Math.round(top[1]) + ' m bei km ' + de(top[0], 1) + ', Profil grob gelesen. Tippe einen Abschnitt an.');
+      return;
+    }
+    const x = S[k], q = info[k], len = x.bis - x.von, grad = len ? q.net / (len * 10) : 0;
+    ro.replaceChildren(h('b', { text: x.name + ' ' }), 'km ' + de(x.von, 1) + ' bis ' + de(x.bis, 1) + ', ' + pace(x.pace_s) + ' /km, ' + hm(k) + (x.art === 'auf' || x.art === 'steil' ? ', Steigung Ø ' + de(grad, 1) + ' %' : x.art === 'ab' ? ', Gefälle Ø ' + de(-grad, 1) + ' %' : '') + ', Durchgang ' + dur(cum[k]));
+  }
+  function draw() {
+    if (!H) { apply(); return; }
+    const w = measure(host), hgt = 214, m = { t: 30, r: 10, b: 26, l: 40 }, k0 = S[0].von, k1 = S[n - 1].bis;
+    const ys = H.map((p) => p[1]); const lo = Math.floor((Math.min(...ys) - 8) / 50) * 50, hi = Math.ceil((Math.max(...ys) + 4) / 50) * 50;
+    const X = (km) => m.l + (km - k0) / (k1 - k0) * (w - m.l - m.r), Y = (e) => m.t + (hi - e) / (hi - lo) * (hgt - m.t - m.b);
+    const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'group', 'aria-label': 'Höhenprofil mit Rennplan' });
+    for (let v = lo; v <= hi; v += 50) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: Y(v), y2: Y(v) }), s('text', { x: m.l - 6, y: Y(v) + 4, 'text-anchor': 'end', text: v + ' m' }));
+    for (let t = 0; t <= k1; t += 5) svg.append(s('text', { x: X(t), y: hgt - 6, 'text-anchor': t === 0 ? 'start' : 'middle', text: t + (t + 5 > k1 ? ' km' : '') }));
+    groups.length = 0;
+    S.forEach((x, i) => {
+      const pts = segPts(H, x.von, x.bis), ln = pts.map((p, j) => (j ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' ');
+      const gr = s('g', { class: 'rpc rpc-' + x.art });
+      gr.append(s('path', { class: 'a', d: ln + ' L' + X(x.bis).toFixed(1) + ' ' + Y(lo).toFixed(1) + ' L' + X(x.von).toFixed(1) + ' ' + Y(lo).toFixed(1) + 'Z' }), s('path', { class: 'l', d: ln, fill: 'none' }));
+      const wd = X(x.bis) - X(x.von); gr.append(s('text', { class: 'vl rpl' + (wd < 34 ? ' narrow' : ''), x: (X(x.von) + X(x.bis)) / 2, y: 16, 'text-anchor': 'middle', text: pace(x.pace_s) }));
+      svg.append(gr); groups.push(gr);
+    });
+    S.slice(1).forEach((x) => svg.append(s('line', { class: 'rpb', x1: X(x.von), x2: X(x.von), y1: m.t - 4, y2: hgt - m.b })));
+    const top = H.reduce((mm, p) => (p[1] > mm[1] ? p : mm), H[0]);
+    svg.append(s('circle', { cx: X(top[0]), cy: Y(top[1]), r: 4.5, fill: 'var(--bahn)', stroke: '#fff', 'stroke-width': 2 }), s('text', { class: 'rpt', x: X(top[0]) - 9, y: Y(top[1]) + 4, 'text-anchor': 'end', text: Math.round(top[1]) + ' m' }));
+    S.map((x, i) => ({ x, i, wd: X(x.bis) - X(x.von) })).sort((a, b) => b.wd - a.wd).forEach(({ x, i, wd }) => {
+      const cx = (X(x.von) + X(x.bis)) / 2, ww = Math.max(28, wd);
+      svg.append(s('rect', { class: 'hit', x: cx - ww / 2, y: 0, width: ww, height: hgt - m.b, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': x.name + ', ' + pace(x.pace_s) + ' pro Kilometer', onclick: () => pick(i), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(i); } } }));
+    });
+    host.replaceChildren(svg); apply();
+  }
+  sec.append(h('ul', { class: 'list rp' }, S.map((x, i) => {
+    const li = h('li', null,
+      h('button', { class: 'row', type: 'button', 'aria-pressed': 'false', style: 'grid-template-columns:minmax(0,1fr) auto', onclick: () => pick(i) },
+        h('span', { class: 'what' }, h('b', null, h('i', { class: 'dot rp-' + x.art }), h('span', { text: x.name })), h('small', { text: 'km ' + de(x.von, 1) + ' bis ' + de(x.bis, 1) + (H ? ', ' + hm(i) : '') + ', Durchgang ' + dur(cum[i]) })),
         h('span', { class: 'amt' }, pace(x.pace_s), h('small', { text: '/km' }))),
       x.hinweis ? h('p', { class: 'rp-h', text: x.hinweis }) : null);
+    lis.push(li); return li;
   })));
-  return sec;
+  return { el: sec, draw };
 }
 function renderZiel(R) {
   const root = h('div', { class: 'screen' });
@@ -608,7 +671,8 @@ function renderZiel(R) {
   if (pred) hero.append(h('p', { class: 'hint', text: 'Spanne ' + dur(pred.lo) + ' bis ' + dur(pred.hi) + '. Grundlage: ' + pred.est.map((e) => e.src).join('; ') + '.' + (v.pw ? ' Nötig sind etwa ' + de(v.pw, 2) + ' % Verbesserung pro Woche.' : '') }));
   hero.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => openGoal(g) }, 'Wettkampf bearbeiten')));
   root.append(hero);
-  if (g.rennplan && g.rennplan.length) root.append(rennplanPanel(g));
+  const rp = g.rennplan && g.rennplan.length ? rennplanPanel(g) : null;
+  if (rp) root.append(rp.el);
 
   const p1 = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Wie sich die Schätzung entwickelt' })));
   const c1 = h('div', { class: 'chart' }); const r1 = h('p', { class: 'readout', 'aria-live': 'polite' }); p1.append(c1, r1); root.append(p1);
@@ -617,6 +681,7 @@ function renderZiel(R) {
   p2.append(t2, c2, r2); root.append(p2);
   root.append(methodBox());
   $('#v-ziel').replaceChildren(root);
+  if (rp) rp.draw();
   chartPrognose(c1, r1, R, g);
   chartPfad(c2, t2, r2, R, g, wl);
 }
@@ -983,7 +1048,7 @@ function showPreview(d) {
     if (!id && exists) tid = Object.entries(store.laeufe).find(([, x]) => x.datum === r.datum && x.typ === r.typ)[0];
     items.push({ kind: 'lauf', id: tid, data: r, label: dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), neu: !store.laeufe[tid] });
   });
-  Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 300); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
+  Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; const hp = cleanHoehe(z.hoehe); if (hp) gd.hoehe = hp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 400); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
   P.forEach(([k, v]) => {
     const tage = {}, details = {}, kurz = {};
     TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
