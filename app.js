@@ -64,7 +64,7 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '10 (14.12.2026)';
+const APP_VERSION = '11 (19.12.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; } }
@@ -550,6 +550,35 @@ function chartFerse(host, ro, R) {
 }
 
 // ============ ZIEL ============
+const RP_ART = ['flach', 'auf', 'steil', 'ab'];
+function cleanRennplan(a) {
+  if (!Array.isArray(a) || !a.length) return null;
+  const out = [];
+  for (const x of a.slice(0, 12)) {
+    if (!x) return null;
+    const von = +x.von, bis = +x.bis, p = +x.pace_s;
+    if (!(von >= 0 && bis > von && bis <= 100 && p >= 120 && p <= 900)) return null;
+    out.push({ name: String(x.name || '').slice(0, 40), von, bis, pace_s: Math.round(p * 100) / 100, art: RP_ART.includes(x.art) ? x.art : 'flach', hinweis: String(x.hinweis || '').slice(0, 160) });
+  }
+  return out;
+}
+function rennplanPanel(g) {
+  const S = g.rennplan, tot = S.reduce((a, x) => a + (x.bis - x.von) * x.pace_s, 0), len = S[S.length - 1].bis - S[0].von;
+  const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Rennplan' }), h('span', { class: 'aside', text: 'Summe ' + dur(tot) })));
+  if (g.renn_notiz) sec.append(h('p', { class: 'hint', style: 'margin-bottom:14px', text: g.renn_notiz }));
+  sec.append(h('div', { class: 'rp-strip', role: 'img', 'aria-label': 'Streckenabschnitte im Maßstab: ' + S.map((x) => x.name).join(', ') }, S.map((x) => h('span', { class: 'rp-' + x.art, style: 'flex:' + (x.bis - x.von) }))));
+  sec.append(h('div', { class: 'rp-scale' }, h('span', { text: de(S[0].von, 0) + ' km' }), h('span', { text: de(S[S.length - 1].bis, 1) + ' km' })));
+  let cum = 0;
+  sec.append(h('ul', { class: 'list rp' }, S.map((x) => {
+    cum += (x.bis - x.von) * x.pace_s;
+    return h('li', null,
+      h('div', { class: 'row', style: 'grid-template-columns:minmax(0,1fr) auto' },
+        h('span', { class: 'what' }, h('b', null, h('i', { class: 'dot rp-' + x.art }), h('span', { text: x.name })), h('small', { text: 'km ' + de(x.von, 1) + ' bis ' + de(x.bis, 1) + ', Durchgang ' + dur(cum) })),
+        h('span', { class: 'amt' }, pace(x.pace_s), h('small', { text: '/km' }))),
+      x.hinweis ? h('p', { class: 'rp-h', text: x.hinweis }) : null);
+  })));
+  return sec;
+}
 function renderZiel(R) {
   const root = h('div', { class: 'screen' });
   const Z = goals();
@@ -579,6 +608,7 @@ function renderZiel(R) {
   if (pred) hero.append(h('p', { class: 'hint', text: 'Spanne ' + dur(pred.lo) + ' bis ' + dur(pred.hi) + '. Grundlage: ' + pred.est.map((e) => e.src).join('; ') + '.' + (v.pw ? ' Nötig sind etwa ' + de(v.pw, 2) + ' % Verbesserung pro Woche.' : '') }));
   hero.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => openGoal(g) }, 'Wettkampf bearbeiten')));
   root.append(hero);
+  if (g.rennplan && g.rennplan.length) root.append(rennplanPanel(g));
 
   const p1 = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Wie sich die Schätzung entwickelt' })));
   const c1 = h('div', { class: 'chart' }); const r1 = h('p', { class: 'readout', 'aria-live': 'polite' }); p1.append(c1, r1); root.append(p1);
@@ -816,7 +846,7 @@ fg.addEventListener('submit', (e) => {
   if (!dist || Number.isNaN(dist) || dist <= 0) { err.textContent = 'Bitte eine Distanz wählen.'; return; }
   if (!zt || Number.isNaN(zt)) { err.textContent = 'Zielzeit bitte als h:mm:ss, z. B. 1:35:00.'; return; }
   const id = editGoal || 'z' + Date.now().toString(36);
-  store.ziele[id] = { name, datum, distanz_km: dist, zielzeit_s: zt };
+  store.ziele[id] = { ...(store.ziele[id] || {}), name, datum, distanz_km: dist, zielzeit_s: zt };
   if (!save()) return;
   R_.zielSel = id; closeSheet($('#s-goal')); toast('Wettkampf gespeichert'); render();
 });
@@ -953,7 +983,7 @@ function showPreview(d) {
     if (!id && exists) tid = Object.entries(store.laeufe).find(([, x]) => x.datum === r.datum && x.typ === r.typ)[0];
     items.push({ kind: 'lauf', id: tid, data: r, label: dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), neu: !store.laeufe[tid] });
   });
-  Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); items.push({ kind: 'ziel', id, data: { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }, label: 'Wettkampf: ' + z.name, neu: !store.ziele[id] }); });
+  Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 300); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
   P.forEach(([k, v]) => {
     const tage = {}, details = {}, kurz = {};
     TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });

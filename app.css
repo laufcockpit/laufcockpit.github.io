@@ -360,3 +360,12 @@ dialog.sheet::backdrop{background:rgba(42,29,36,.42)}
 
 .ptitle{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .pkurz{min-height:42px!important;font-size:15px!important;padding:8px 14px!important}
+
+/* Rennplan (Ziel) */
+.rp-strip{display:flex;gap:3px;height:14px}
+.rp-strip span{border-radius:4px;min-width:4px}
+.rp-scale{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600;margin:4px 0 14px}
+.rp-flach{background:var(--line-2)} .rp-auf{background:var(--apricot)} .rp-steil{background:var(--bahn-fill)} .rp-ab{background:var(--dusk-fill)}
+.rp .dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
+.rp .row{padding-bottom:6px}
+.rp-h{margin:0 16px 13px 38px;font-size:14px;line-height:1.4;color:var(--ink-2)}
