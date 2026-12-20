@@ -64,7 +64,7 @@ const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '13 (19.12.2026)';
+const APP_VERSION = '14 (20.12.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {}, einst: {} };
 function load() {
   try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; store.einst = d.einst || {}; } }
@@ -126,6 +126,23 @@ const KURZ_GYM = /^(gym|beine?|push|pull|kraft|rumpf|core|oberk)/i, KURZ_REST = 
 const kurzParse = (kz) => String(kz || '').split(/\s*[+/]\s*/).map((e) => e.trim()).filter(Boolean).map((e) => { const m = e.match(/^(.*?)\s+(\d[\d,.–-]*\s?(?:′|'|min)?)$/); const label = m ? m[1] : e, dur = m ? m[2].replace(/\s*min$/, '′').replace(/'$/, '′') : ''; return { label, dur, kind: KURZ_REST.test(label) ? 'rest' : KURZ_GYM.test(label) ? 'gym' : 'run' }; });
 const kurzEl = (ents) => ents.length ? h('span', { class: 'kz' }, ents.map((e) => h('span', { class: 'ke' }, h('b', { text: e.label }), e.dur ? h('small', { text: e.dur }) : null))) : null;
 const isRunPlan = (p) => !!p && !/^(gym|ruhe|ruhetag|frei|pause|krafttraining|dienstreise|reise|urlaub|krank)\b|ausgefallen|^—$/i.test(p.trim());
+
+// ---- Gym abhaken: je Woche ein Eintrag einst['gym-<Montag>'] = { mo: ['push', …] }. Getrennt vom Plan, damit ein neuer Plan-Import die Haken nicht löscht. ----
+const gymKey = (l) => String(l).trim().toLowerCase();
+const gymEnts = (mo, i) => { const tk = TAGE[i], p = planFor(mo)[tk] || ''; return kurzParse(planKurz(mo)[tk] || kurzAuto(p)).filter((e) => e.kind === 'gym'); };
+const gymTicked = (mo, i, e) => ((store.einst['gym-' + mo] || {})[TAGE[i]] || []).includes(gymKey(e.label));
+function gymToggle(mo, i, e) {
+  const id = 'gym-' + mo, o = JSON.parse(JSON.stringify(store.einst[id] || {})), tk = TAGE[i], k = gymKey(e.label), a = o[tk] || [], j = a.indexOf(k);
+  if (j >= 0) a.splice(j, 1); else a.push(k);
+  if (a.length) o[tk] = a; else delete o[tk];
+  if (Object.keys(o).length) store.einst[id] = o; else delete store.einst[id];
+  if (save()) render();
+}
+function gymRow(mo, i, e) {
+  const on = gymTicked(mo, i, e);
+  return h('button', { class: 'gchk' + (on ? ' on' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), onclick: () => gymToggle(mo, i, e) },
+    h('span', { class: 'gbox' }, icon('haken')), h('span', { class: 'gl', text: e.label + (e.dur ? ' ' + e.dur : '') }), h('span', { class: 'gs', text: on ? 'erledigt' : 'abhaken' }));
+}
 
 // ============ Rechnen ============
 function weeks(R, from, to) {
@@ -233,6 +250,8 @@ function renderHeute(R) {
   const plan = planFor(mo), kurz = planKurz(mo);
   const planned = TAGE.filter((k) => isRunPlan(plan[k])).length;
   const doneRuns = new Set(wk.map((r) => r.datum)).size;
+  let gymAll = 0, gymDone = 0;
+  for (let i = 0; i < 7; i++) gymEnts(mo, i).forEach((e) => { gymAll++; if (gymTicked(mo, i, e)) gymDone++; });
   let next = null;
   if (off >= 0) for (let i = Math.max(di, 0); i < 7; i++) { const day = addDays(mo, i); if (isRunPlan(plan[TAGE[i]]) && !wk.some((r) => r.datum === day)) { next = { i, p: plan[TAGE[i]] }; break; } }
 
@@ -248,27 +267,29 @@ function renderHeute(R) {
     h('div', { class: 'hero-km' }, de(km, 1), h('small', { text: 'km' })),
     h('p', { class: 'hero-of' },
       future ? h('b', { text: plural(planned, 'Lauf', 'Läufe') }) : planned ? h('b', { text: Math.min(doneRuns, 99) + ' von ' + planned }) : h('b', { text: plural(wk.length, 'Lauf', 'Läufe') }),
-      h('br'), future ? 'geplant' : planned ? 'geplanten Läufen' : (isCur ? 'diese Woche' : 'gelaufen'))));
+      h('br'), future ? 'geplant' : planned ? 'geplanten Läufen' : (isCur ? 'diese Woche' : 'gelaufen'),
+      gymAll ? h('span', { class: 'gw' }, h('br'), future ? gymAll + ' Gym geplant' : 'Gym ' + gymDone + ' von ' + gymAll) : null)));
   const lanes = h('div', { class: 'lanes' });
   let li = 0;
   for (let i = 0; i < 7; i++) {
     const day = addDays(mo, i), dr = wk.filter((r) => r.datum === day), p = plan[TAGE[i]] || '';
     const isNext = isCur && next && next.i === i, isToday = day === t;
     const ents = kurzParse(kurz[TAGE[i]] || kurzAuto(p)), kz = kurzEl(ents);
+    const ge = gymEnts(mo, i), gb = ge.length && ge.every((e) => gymTicked(mo, i, e)) ? h('span', { class: 'gbadge', title: 'Gym erledigt' }, icon('haken')) : null;
     const ics = (fb) => h('span', { class: 'ics' }, ...(ents.length ? [...new Set(ents.map((e) => e.kind))] : [fb]).map((k) => icon(k === 'gym' ? 'gym' : k === 'rest' ? 'moon' : 'run', 'ic')));
     let cls = 'lane', content;
     if (dr.length) {
       const k = dr.reduce((a, r) => a + (r.km || 0), 0), main = dr.slice().sort((a, b2) => (b2.km || 0) - (a.km || 0))[0];
-      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: de(k, k >= 10 ? 0 : 1) }), kz];
-      lanes.append(h('button', { class: 'lane run' + (isToday ? ' today' : ''), type: 'button', style: '--i:' + (li++) + ';--c:' + TYPC[typKey(main.typ)], 'aria-label': TAGN[i] + ': ' + runTitle(main) + ', ' + de(k, 1) + ' km', onclick: () => openDetail(main.id) }, content));
+      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: de(k, k >= 10 ? 0 : 1) }), kz, gb];
+      lanes.append(h('button', { class: 'lane run' + (isToday ? ' today' : ''), type: 'button', style: '--i:' + (li++) + ';--c:' + TYPC[typKey(main.typ)], 'aria-label': TAGN[i] + ': ' + runTitle(main) + ', ' + de(k, 1) + ' km' + (gb ? ', Gym erledigt' : ''), onclick: () => openDetail(main.id) }, content));
       continue;
     }
-    if (isNext) { cls += ' next'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz]; }
-    else if (/gym|kraft/i.test(p)) { cls += ' gym'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('gym'), kz]; }
-    else if (day < t && isRunPlan(p)) { cls += ' missed'; content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: '–' }), kz]; }
-    else if (isRunPlan(p)) { cls += future ? ' next' : ''; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz]; }
-    else { content = [h('span', { class: 'dn', text: TAGN[i] }), ics('rest'), kz]; }
-    lanes.append(h('div', { class: cls + (isToday ? ' today' : ''), role: 'img', 'aria-label': TAGN[i] + ': ' + (p || 'nichts geplant') }, content));
+    if (isNext) { cls += ' next'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz, gb]; }
+    else if (/gym|kraft/i.test(p)) { cls += ' gym'; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('gym'), kz, gb]; }
+    else if (day < t && isRunPlan(p)) { cls += ' missed'; content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: '–' }), kz, gb]; }
+    else if (isRunPlan(p)) { cls += future ? ' next' : ''; content = [h('span', { class: 'dn', text: TAGN[i] }), ics('run'), kz, gb]; }
+    else { content = [h('span', { class: 'dn', text: TAGN[i] }), ics('rest'), kz, gb]; }
+    lanes.append(h('div', { class: cls + (isToday ? ' today' : ''), role: 'img', 'aria-label': TAGN[i] + ': ' + (p || 'nichts geplant') + (gb ? ', Gym erledigt' : '') }, content));
   }
   const track = h('div', { class: 'track' }, lanes);
   // Wischen wechselt die Woche
@@ -280,14 +301,17 @@ function renderHeute(R) {
     if (next) hero.append(h('div', { class: 'hero-next' }, h('span', { class: 'ic' }, icon('run')), h('span', { class: 'tx' }, h('b', { text: next.p }), h('span', { text: next.i === di ? 'Heute' : 'Als Nächstes, ' + WTAG[(next.i + 1) % 7] }))));
     else hero.append(h('div', { class: 'hero-next' }, h('span', { class: 'ic' }, icon('ziel')), h('span', { class: 'tx' }, h('b', { text: Object.keys(plan).length ? 'Keine weiteren Läufe geplant' : 'Noch kein Plan für diese Woche' }), h('span', { text: Object.keys(plan).length ? 'Erholung zählt auch. Mit › siehst du die nächste Woche.' : 'Leg den Plan an, dann zeigt die Bahn deine Woche.' }))));
   }
+  if (isCur && di >= 0) { const ge = gymEnts(mo, di); if (ge.length) hero.append(h('div', { class: 'gchks hero-g' }, h('span', { class: 'gh' }, icon('gym'), 'Gym heute'), ...ge.map((e) => gymRow(mo, di, e)))); }
   // Tagesplan der gewählten Woche
   if (Object.keys(plan).length || wk.length) {
     const ul = h('ul', { class: 'plan', 'aria-label': 'Plan ' + weekLabel(off, mo) });
     const det = planDetails(mo);
     for (let i = 0; i < 7; i++) {
       const day = addDays(mo, i), p = plan[TAGE[i]] || '', dr = wk.filter((r) => r.datum === day), dt = det[TAGE[i]] || '';
-      const dot = dr.length ? 'done' : /gym|kraft/i.test(p) ? 'gym' : (isCur && next && next.i === i) ? 'next' : '';
-      const status = dr.length ? tag('✓ ' + dr.map((x) => de(x.km, 1)).join(' + ') + ' km', 'ok') : (day < t && isRunPlan(p) ? tag('offen', '') : null);
+      const ge = gymEnts(mo, i), gn = ge.filter((e) => gymTicked(mo, i, e)).length, gAll = ge.length > 0 && gn === ge.length;
+      const dot = dr.length ? 'done' : gAll ? 'gdone' : /gym|kraft/i.test(p) ? 'gym' : (isCur && next && next.i === i) ? 'next' : '';
+      const gst = !ge.length ? null : gAll ? tag('✓ Gym', 'ok') : gn ? tag(gn + '/' + ge.length + ' Gym', 'dusk') : (isCur && day < t ? tag('Gym offen', '') : null);
+      const status = dr.length ? tag('✓ ' + dr.map((x) => de(x.km, 1)).join(' + ') + ' km', 'ok') : (day < t && isRunPlan(p) ? tag('offen', '') : gst);
       const cells = [h('span', { class: 'pd ' + dot, 'aria-hidden': 'true' }), h('span', { class: 'dd', text: TAGN[i] }), h('span', { class: 'tt' + (p || dr.length ? '' : ' none'), text: p || (dr.length ? runTitle(dr[0]) : '–') }), h('span', { class: 'st' }, status, (dt || dr.length || p) ? icon('chev', 'chev') : null)];
       if (!dt && !dr.length && !p) { ul.append(h('li', { class: day === t ? 'today' : null }, h('div', { class: 'prow' }, cells))); continue; }
       const open = R_.openDays.has(day);
@@ -295,6 +319,7 @@ function renderHeute(R) {
       const panel = h('div', { class: 'pdet', id: pid, hidden: !open },
         ernLine(day),
         dt ? h('p', { class: 'ptxt', text: dt }) : (!dr.length ? h('p', { class: 'ptxt none' }, 'Für diesen Tag sind noch keine Details hinterlegt. ', h('button', { class: 'link', type: 'button', onclick: () => openPlan(mo) }, 'Details ergänzen')) : null),
+        ge.length ? h('div', { class: 'gchks' }, ge.map((e) => gymRow(mo, i, e))) : null,
         dr.map((r) => h('button', { class: 'prun', type: 'button', onclick: () => openDetail(r.id) }, typDot(r.typ), h('span', null, h('b', { text: 'Gelaufen: ' + runTitle(r) }), h('small', { text: [r.km ? de(r.km, 2) + ' km' : null, r.dauer_s ? dur(r.dauer_s) : null, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? r.hf + ' bpm' : null].filter(Boolean).join(', ') })), h('span', { class: 'go', 'aria-hidden': 'true', text: '›' }))));
       const btn = h('button', { class: 'prow', type: 'button', 'aria-expanded': String(open), 'aria-controls': pid, onclick: () => { const o = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(o)); panel.hidden = !o; if (o) R_.openDays.add(day); else R_.openDays.delete(day); } }, cells);
       ul.append(h('li', { class: (day === t ? 'today ' : '') + 'has-det' }, btn, panel));
@@ -1075,7 +1100,7 @@ $('#m-file').addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== 'object' || !d.laeufe) throw new Error('kein Lauf-Cockpit-Backup');
-    const payload = { laeufe: Array.isArray(d.laeufe) ? d.laeufe : Object.entries(d.laeufe).map(([id, r]) => ({ ...r, id })), ziele: d.ziele ? (Array.isArray(d.ziele) ? d.ziele : Object.entries(d.ziele).map(([id, z]) => ({ ...z, id }))) : [], plan: d.plan || {}, profil: d.einst && d.einst.ernaehrung };
+    const payload = { laeufe: Array.isArray(d.laeufe) ? d.laeufe : Object.entries(d.laeufe).map(([id, r]) => ({ ...r, id })), ziele: d.ziele ? (Array.isArray(d.ziele) ? d.ziele : Object.entries(d.ziele).map(([id, z]) => ({ ...z, id }))) : [], plan: d.plan || {}, profil: d.einst && d.einst.ernaehrung, abhak: d.einst ? Object.fromEntries(Object.entries(d.einst).filter(([k]) => /^gym-/.test(k))) : {} };
     closeSheet($('#s-data'), false, true);
     setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Backup laden'; showPreview(payload); }, 30);
   } catch (er) { toast('Die Datei ist kein gültiges Backup.'); }
@@ -1088,6 +1113,11 @@ $('#m-wipe').addEventListener('click', () => {
   closeSheet($('#s-data')); toast(synced ? 'Alle Daten gelöscht, Abgleich getrennt' : 'Alle Daten gelöscht'); render();
 });
 
+function gymLine(start) {
+  const t = todayIso(), out = [];
+  for (let i = 0; i < 7; i++) gymEnts(start, i).forEach((e) => out.push(TAGN[i] + ' ' + e.label + ' ' + (gymTicked(start, i, e) ? 'erledigt' : addDays(start, i) < t ? 'nicht abgehakt' : 'geplant')));
+  return out.length ? 'Gym (abgehakt in der App): ' + out.join(' | ') : null;
+}
 function weekSummary() {
   const R = runs(), t = todayIso(), mo = monday(t), prev = addDays(mo, -7);
   const line = (r) => {
@@ -1101,6 +1131,7 @@ function weekSummary() {
     const p = planFor(start);
     return [label + ' (' + dShort(start) + ' bis ' + dShort(addDays(start, 6)) + '): ' + de(km, 1) + ' km in ' + wordRuns(wk.length),
       Object.keys(p).length ? 'Plan: ' + TAGE.filter((k) => p[k]).map((k) => TAGN[TAGE.indexOf(k)] + ' ' + p[k]).join(' | ') : null,
+      gymLine(start),
       ...wk.map(line)].filter(Boolean).join('\n');
   };
   const st = streak(R), g = nextGoal(), pr = g ? predict(R, g.distanz_km) : null;
@@ -1144,7 +1175,8 @@ function showPreview(d) {
   const Z = (d.ziele || []).filter((z) => z && z.name && /^\d{4}-\d{2}-\d{2}$/.test(z.datum) && +z.distanz_km > 0 && +z.zielzeit_s > 0);
   const P = d.plan && typeof d.plan === 'object' ? Object.entries(d.plan).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.tage) : [];
   const E = cleanErn(d.profil);
-  if (!L.length && !Z.length && !P.length && !E) { $('#i-err').textContent = 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
+  const G = d.abhak && typeof d.abhak === 'object' ? Object.entries(d.abhak).filter(([k, v]) => /^gym-\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object').map(([k, v]) => { const o = {}; TAGE.forEach((tk) => { const a = Array.isArray(v[tk]) ? v[tk].filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().toLowerCase().slice(0, 40)).slice(0, 6) : []; if (a.length) o[tk] = a; }); return [k, o]; }).filter(([, o]) => Object.keys(o).length) : [];
+  if (!L.length && !Z.length && !P.length && !E && !G.length) { $('#i-err').textContent = 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
   const items = [];
   L.forEach(({ id, r }) => {
     let tid = id && /^[\w\-]+$/.test(id) ? id : r.datum;
@@ -1154,6 +1186,7 @@ function showPreview(d) {
   });
   Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; const hp = cleanHoehe(z.hoehe); if (hp) gd.hoehe = hp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 400); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
   if (E) items.push({ kind: 'einst', id: 'ernaehrung', data: E, label: 'Ernährung: ' + E.groesse_cm + ' cm, ' + de(E.gewicht_kg, 1).replace(/,0$/, '') + ' kg, ' + E.alter + ' Jahre', neu: !store.einst.ernaehrung });
+  G.forEach(([k, o]) => items.push({ kind: 'einst', id: k, data: o, label: 'Gym-Haken, Woche ab ' + dShort(k.slice(4)), neu: !store.einst[k] }));
   P.forEach(([k, v]) => {
     const tage = {}, details = {}, kurz = {};
     TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
