@@ -7,6 +7,8 @@ Persönliche Trainings-App für den Halbmarathon. Installierbare Web-App (PWA), 
 - **Woche an Claude:** Zusammenfassung der aktuellen und der Vorwoche in die Zwischenablage.
 - **Backup:** Export und Import als JSON-Datei.
 
-Dateien: `index.html`, `app.css`, `app.js`, `sw.js` (Offline-Cache), `manifest.webmanifest`, `icons/`.
+Aufbau (native ES-Module, kein Build): `js/datum.js` Grundlagen, `js/store.js` Speicher, `js/modell.js` Datenmodell (Beschreibung am Dateianfang), `js/rechnen.js` Auswertung, `js/import.js` Import und Backup, `js/abgleich.js` Verschlüsselung und Zusammenführen, `js/ui/` Oberfläche, `js/app.js` Start. Neue Dateien unter `js/` gehören in `sw.js` (SHELL) und als `modulepreload` in `index.html`.
 
-Tests: `python3 tests/test_sicherheit.py` prüft Import, Plan-Editor, Dialoge und Speicher mit erfundenen Daten (braucht python-playwright mit Chromium).
+Tests mit erfundenen Daten (brauchen python-playwright mit Chromium):
+- `python3 tests/test_sicherheit.py`: Import, Plan-Editor, Dialoge, Speicher.
+- `python3 tests/test_modell.py`: Datenmodell, Abgleich zwischen Geräten und mit Version 15, Backup, gleiche Anzeige wie Version 15.

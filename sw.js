@@ -1,7 +1,8 @@
 /* Lauf-Cockpit Service Worker: App-Dateien netzwerk-zuerst (Updates kommen sofort), offline aus dem Cache. */
-const CACHE = 'laufcockpit-v15';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'sync.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
-self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
+const CACHE = 'laufcockpit-v16';
+const SHELL = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  'js/abgleich.js', 'js/app.js', 'js/datum.js', 'js/import.js', 'js/modell.js', 'js/rechnen.js', 'js/store.js', 'js/ui/bogen.js', 'js/ui/daten.js', 'js/ui/dom.js', 'js/ui/einfuegen.js', 'js/ui/ernaehrung.js', 'js/ui/geraete.js', 'js/ui/heute.js', 'js/ui/koerper.js', 'js/ui/lauf.js', 'js/ui/plan.js', 'js/ui/rahmen.js', 'js/ui/training.js', 'js/ui/verlauf.js', 'js/ui/ziel.js'];
+self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k.startsWith('laufcockpit')).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const req = e.request;

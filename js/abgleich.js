@@ -1,9 +1,7 @@
 /* Lauf-Cockpit – Geräte-Abgleich. Verschlüsselt (PBKDF2 + AES-GCM) in ein privates GitHub-Repo, Zusammenführen pro Eintrag. */
-(function () {
-'use strict';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ITER = 310000;
-const FILE = 'data.enc.json';
+export const FILE = 'data.enc.json';
 const PRUNE_MS = 120 * 24 * 3600 * 1000;
 
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -11,8 +9,8 @@ const unb64 = (s) => Uint8Array.from(atob(String(s).replace(/\s+/g, '')), (c) =>
 const err = (code, msg) => { const e = new Error(msg || code); e.code = code; return e; };
 
 // Kanonische Darstellung (sortierte Schlüssel), damit gleiche Inhalte gleich aussehen
-function canon(v) { return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x)); }
-function hash(str) {
+export function canon(v) { return JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, key) => { o[key] = x[key]; return o; }, {}) : x)); }
+export function hash(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
   for (let i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
   h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
@@ -29,13 +27,13 @@ async function deriveKey(pass, salt, it) {
   const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: it, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   keyCache.set(ck, k); return k;
 }
-async function encrypt(state, pass, saltB64) {
+export async function encrypt(state, pass, saltB64) {
   const salt = unb64(saltB64), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(pass, salt, ITER);
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify({ v: 1, state }))));
   return JSON.stringify({ app: 'laufcockpit', v: 1, kdf: 'PBKDF2-SHA256', it: ITER, salt: saltB64, iv: b64(iv), ct: b64(ct) });
 }
-async function decrypt(text, pass) {
+export async function decrypt(text, pass) {
   let f; try { f = JSON.parse(text); } catch (e) { throw err('FORMAT', 'Datei nicht lesbar'); }
   if (!f || f.app !== 'laufcockpit' || !f.salt || !f.iv || !f.ct) throw err('FORMAT', 'Kein Lauf-Cockpit-Abgleich');
   const key = await deriveKey(pass, unb64(f.salt), f.it || ITER);
@@ -60,7 +58,7 @@ function rec(s, F, k) {
   const d = s.dead && s.dead[k];
   return d ? { del: true, t: d } : { del: true, t: 0 };
 }
-function merge(local, remote, now) {
+export function merge(local, remote, now) {
   const A = flat(local), B = flat(remote), out = { laeufe: {}, ziele: {}, plan: {}, einst: {}, ts: {}, dead: {} };
   const keys = new Set([...Object.keys(A), ...Object.keys(B), ...Object.keys(local.dead || {}), ...Object.keys(remote.dead || {})]);
   keys.forEach((k) => {
@@ -74,7 +72,7 @@ function merge(local, remote, now) {
   });
   return out;
 }
-const normalize = (s) => { const ts = Object.assign({}, s.ts); Object.keys(flat(s)).forEach((k) => { if (!ts[k]) ts[k] = 1; }); return { laeufe: s.laeufe || {}, ziele: s.ziele || {}, plan: s.plan || {}, einst: s.einst || {}, ts, dead: s.dead || {} }; };
+export const normalize = (s) => { const ts = Object.assign({}, s.ts); Object.keys(flat(s)).forEach((k) => { if (!ts[k]) ts[k] = 1; }); return { laeufe: s.laeufe || {}, ziele: s.ziele || {}, plan: s.plan || {}, einst: s.einst || {}, ts, dead: s.dead || {} }; };
 
 // ---- GitHub ----
 const api = (cfg, path) => 'https://api.github.com/repos/' + cfg.repo + path;
@@ -110,7 +108,7 @@ async function ghPut(cfg, text, sha) {
 }
 
 // Ein Abgleich: holen, zusammenführen, bei Bedarf zurückschreiben
-async function run(cfg, localState) {
+export async function run(cfg, localState) {
   const local = normalize(localState);
   for (let attempt = 0; attempt < 4; attempt++) {
     const remote = await ghGet(cfg);
@@ -129,5 +127,3 @@ async function run(cfg, localState) {
   }
 }
 
-window.LCSync = { canon, hash, merge, normalize, run, encrypt, decrypt, FILE };
-})();

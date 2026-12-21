@@ -30,6 +30,9 @@ class App:
             p.evaluate('([k,a,m,b])=>{ if(a) localStorage.setItem(k,a); if(b) localStorage.setItem(m,b); }', [KEY, erst[0], META, erst[1]])
         p.goto(url); return p
     def st(s, p=None): return (p or s.p).evaluate('k=>JSON.parse(localStorage.getItem(k))', KEY)
+    def wo(s, mo=MO, p=None):   # wirksamer Plan einer Woche, wie ihn die App nach dem Speichern liest
+        w = (p or s.p).evaluate('m=>__lc.wochenplan(m)', mo); return {k: v for k, v in w.items() if v}
+    def gym(s, mo=MO): return s.p.evaluate('m=>Object.fromEntries([0,1,2,3,4,5,6].map(i=>new Date(Date.parse(m)+i*864e5).toISOString().slice(0,10)).map(d=>[d,__lc.einheitenAm(d).filter(u=>u.art==="gym").map(u=>[u.kurz||u.titel,__lc.istErledigt(u)])]).filter(x=>x[1].length))', mo)
     def ruhe(s, p=None): (p or s.p).clock.run_for(600); (p or s.p).wait_for_timeout(60); (p or s.p).clock.run_for(600)
     def imp(s, o, p=None):
         p = p or s.p; p.click('.view.on .iconbtn'); p.click('#m-import'); s.ruhe(p)
@@ -45,42 +48,42 @@ def gl(a, b, was=''): assert a == b, f'{was}: {a!r} statt {b!r}'
 def teilimport_laesst_andere_tage(br):
     a = App(br, leer(plan={MO: VOLL})); a.imp({'plan': {MO: {'tage': {'di': 'Gym Push'}}}})
     t = a.p.inner_text('#i-list'); assert 'Locker di' in t and 'Gym Push' in t and 'bleibt wie es ist: Mo, Mi, Do' in t, t
-    a.ok(); w = a.st()['plan'][MO]
+    a.ok(); w = a.wo()
     gl(w['tage'], {**VOLL['tage'], 'di': 'Gym Push'}); gl(w['details'], {'do': 'Alt Do'}); assert 'kurz' not in w; return a
 @test
 def import_gleiche_einheit_behaelt_details(br):
     a = App(br, leer(plan={MO: VOLL})); a.imp({'plan': {MO: {'tage': {'di': 'Locker di'}, 'kurz': {'di': 'Locker 40′'}}}}); a.ok()
-    w = a.st()['plan'][MO]; gl(w['details']['di'], 'Alt Di'); gl(w['kurz']['di'], 'Locker 40′'); return a
+    w = a.wo(); gl(w['details']['di'], 'Alt Di'); gl(w['kurz']['di'], 'Locker 40′'); return a
 @test
 def import_fragt_bei_eigenem_tag(br):
     a = App(br, leer(plan={MO: VOLL})); a.plan(); a.p.fill('#p-do', 'Mein Do'); a.p.click('#f-plan [type=submit]'); a.ruhe()
-    gl(a.st()['plan'][MO]['eigen'], {'do': 1})
+    gl(a.wo()['eigen'], {'do': 1})
     neu = {'plan': {MO: {'tage': {'di': 'Neu Di', 'do': 'Neu Do'}}}}
     a.imp(neu); assert a.p.is_disabled('#i-apply'); gl(a.p.inner_text('#i-apply'), 'Erst wählen: Do')
     a.p.locator('.vt', has_text='Mein Do').get_by_text('Bisherige behalten').click(); a.ok()
-    w = a.st()['plan'][MO]; gl((w['tage']['di'], w['tage']['do'], w['details']['do'], w['eigen']), ('Neu Di', 'Mein Do', 'Alt Do', {'do': 1}))
+    w = a.wo(); gl((w['tage']['di'], w['tage']['do'], w['details']['do'], w['eigen']), ('Neu Di', 'Mein Do', 'Alt Do', {'do': 1}))
     a.imp(neu); a.p.locator('.vt', has_text='Mein Do').get_by_text('Aus dem Code').click(); a.ok()
-    w = a.st()['plan'][MO]; gl(w['tage']['do'], 'Neu Do'); assert 'eigen' not in w; return a
+    w = a.wo(); gl(w['tage']['do'], 'Neu Do'); assert 'eigen' not in w; return a
 @test
 def selbst_geleerter_tag_wird_erfragt(br):
     a = App(br, leer(plan={MO: {'tage': {'di': 'Locker'}}})); a.plan(); a.p.fill('#p-di', ''); a.p.click('#f-plan [type=submit]'); a.ruhe()
     a.imp({'plan': {MO: {'tage': {'di': 'Locker', 'mi': 'Gym'}}}}); gl(a.p.inner_text('#i-apply'), 'Erst wählen: Di'); return a
 @test
 def neue_woche_wie_bisher(br):
-    a = App(br, leer()); a.imp({'plan': {MO: VOLL}}); assert not a.p.locator('.wahl').count(); a.ok(); gl(a.st()['plan'][MO], VOLL); return a
+    a = App(br, leer()); a.imp({'plan': {MO: VOLL}}); assert not a.p.locator('.wahl').count(); a.ok(); gl(a.wo(), VOLL); return a
 @test
 def vorschau_veraltet_wird_neu_gezeigt(br):
     a = App(br, leer(plan={MO: VOLL})); a.imp({'plan': {MO: {'tage': {'di': 'Neu'}}}})
     b = a.seite(); a.plan(b); b.fill('#p-di', 'Fenster 2'); b.click('#f-plan [type=submit]'); a.ruhe(b); a.ruhe()
-    a.ok(); gl(a.st()['plan'][MO]['tage']['di'], 'Fenster 2'); gl(a.p.inner_text('#i-apply'), 'Erst wählen: Di'); return a
+    a.ok(); gl(a.wo()['tage']['di'], 'Fenster 2'); gl(a.p.inner_text('#i-apply'), 'Erst wählen: Di'); return a
 @test
 def editor_zwei_fenster(br):
     a = App(br, leer(plan={MO: VOLL})); a.plan(); b = a.seite(); a.plan(b)
     b.fill('#p-do', 'B Do'); b.fill('#p-di', 'B Di'); b.click('#f-plan [type=submit]'); a.ruhe(b); a.ruhe()
     a.p.fill('#p-mo', 'A Mo'); a.p.fill('#p-di', 'A Di'); a.p.click('#f-plan [type=submit]')
-    gl(a.st()['plan'][MO]['tage']['di'], 'B Di'); assert 'Dienstag' in a.p.inner_text('#p-err')
+    gl(a.wo()['tage']['di'], 'B Di'); assert 'Dienstag' in a.p.inner_text('#p-err')
     a.p.click('text=Meine Fassung'); a.p.click('#f-plan [type=submit]'); a.ruhe()
-    t = a.st()['plan'][MO]['tage']; gl((t['mo'], t['di'], t['do'], t['fr']), ('A Mo', 'A Di', 'B Do', 'Locker fr')); return a
+    t = a.wo()['tage']; gl((t['mo'], t['di'], t['do'], t['fr']), ('A Mo', 'A Di', 'B Do', 'Locker fr')); return a
 @test
 def lauf_zwei_fenster(br):
     a = App(br, leer(laeufe={'x': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 8.004, 'dauer_s': 3000, 'zukunft': [1]}}))
@@ -100,7 +103,7 @@ def rueckfrage_vor_verwerfen(br):
         a.ruhe(); assert p.locator('#s-plan .ask').count() == 1, wie; gl(p.input_value('#p-mo'), 'Entwurf', wie)
         if wie != 'esc': p.click('text=Weiter bearbeiten')
     p.click('#s-plan [aria-label="Nächste Woche"]'); p.click('text=Hier bleiben'); gl(p.input_value('#p-mo'), 'Entwurf')
-    p.click('#s-plan [aria-label="Nächste Woche"]'); p.click('text=Speichern und wechseln'); gl(p.input_value('#p-mo'), ''); gl(a.st()['plan'][MO]['tage']['mo'], 'Entwurf')
+    p.click('#s-plan [aria-label="Nächste Woche"]'); p.click('text=Speichern und wechseln'); gl(p.input_value('#p-mo'), ''); gl(a.wo()['tage']['mo'], 'Entwurf')
     p.keyboard.press('Escape'); a.ruhe(); assert not p.locator('#s-plan[open]').count()
     p.click('#fab'); p.fill('#r-km', '5'); p.mouse.click(5, 450); p.click('text=Verwerfen'); a.ruhe(); assert not p.locator('dialog[open]').count(); return a
 @test
@@ -134,7 +137,7 @@ def unbekannte_felder_bleiben(br):
     with a.p.expect_download() as dl: a.p.click('#m-backup')
     f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False); f.write(open(dl.value.path()).read()); f.close()
     b = App(br, leer()); b.p.click('.view.on .iconbtn'); b.p.set_input_files('#m-file', f.name); b.p.wait_for_timeout(150); b.ruhe(); b.ok(); os.unlink(f.name)
-    t = b.st(); [gl(t[k], s[k], k) for k in ('laeufe', 'plan', 'einst')]; a.err += b.err; return a
+    t = b.st(); [gl(t[k], s[k], k) for k in ('laeufe', 'plan', 'einst')]; gl(b.wo(), a.wo()); gl(b.wo()['tage']['mo'], 'X'); a.err += b.err; return a
 @test
 def backup_im_alten_format(br):
     a = App(br, leer(einst={'gym-' + MO: {'di': ['pull']}})); f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
@@ -144,7 +147,7 @@ def backup_im_alten_format(br):
 @test
 def einfuegen_knopf(br):
     a = App(br, leer(), permissions=['clipboard-read', 'clipboard-write']); a.p.evaluate('c=>navigator.clipboard.writeText(c)', code({'plan': {MO: VOLL}}))
-    a.p.click('.view.on .iconbtn'); a.p.click('#m-import'); a.ruhe(); a.p.click('#i-paste-btn'); a.p.wait_for_timeout(100); a.ok(); gl(a.st()['plan'][MO], VOLL)
+    a.p.click('.view.on .iconbtn'); a.p.click('#m-import'); a.ruhe(); a.p.click('#i-paste-btn'); a.p.wait_for_timeout(100); a.ok(); gl(a.wo(), VOLL)
     gl(a.p.evaluate('()=>{const i=[...document.querySelectorAll("[id]")].map(e=>e.id);return i.filter((x,n)=>i.indexOf(x)!==n)}'), [], 'doppelte IDs'); return a
 @test
 def zeiten(br):
@@ -161,7 +164,7 @@ def lauf_formular_prueft(br):
 def mitternacht(br):
     a = App(br, leer(plan={MO: {'tage': {'mi': 'Gym Push', 'do': 'Gym Pull'}, 'kurz': {'mi': 'Push', 'do': 'Pull'}}})); p = a.p
     assert 'Mittwoch' in p.inner_text('.view.on .topbar'); p.clock.run_for(12 * 3600 * 1000 + 30000); assert 'Donnerstag' in p.inner_text('.view.on .topbar')
-    p.locator('.view.on .gchk').first.click(); gl(a.st()['einst']['gym-' + MO], {'do': ['pull']})
+    p.locator('.view.on .gchk').first.click(); gl(a.gym()['2031-03-06'], [['Pull', True]]); gl(a.gym()['2031-03-05'], [['Push', False]])
     p.clock.run_for(4 * 24 * 3600 * 1000); assert 'Montag' in p.inner_text('.view.on .topbar') and '10. bis 16.' in p.inner_text('.weeknav'); return a
 @test
 def import_prueft_werte(br):
@@ -184,7 +187,7 @@ def doppelklick_auf_rueckfrage(br):
     for knopf in ('Verwerfen', 'Weiter bearbeiten'):
         a.plan(); p.fill('#p-mo', 'Entwurf'); p.click('#s-plan [data-close]')
         b = p.locator('#s-plan .ask').get_by_text(knopf).bounding_box(); p.mouse.dblclick(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2); p.wait_for_timeout(100); a.ruhe()
-        gl(a.st()['plan'][MO], VOLL, knopf)
+        gl(a.wo(), VOLL, knopf)
     gl(p.input_value('#p-mo'), 'Entwurf'); return a
 @test
 def aehnliche_laeufe_werden_nicht_vermischt(br):
@@ -195,7 +198,7 @@ def aehnliche_laeufe_werden_nicht_vermischt(br):
 @test
 def leerer_tag_im_code_wird_gemeldet(br):
     a = App(br, leer(plan={MO: VOLL})); a.imp({'plan': {MO: {'tage': {'di': '', 'do': 'Long 90', 'fr': 'Frei'}}}, 'abhak': {'gym-' + MO: {'mo': ['push']}}}); assert 'bleibt deshalb stehen: Di' in a.p.inner_text('#i-list')
-    a.ok(); s = a.st(); gl((s['plan'][MO]['tage']['di'], s['plan'][MO]['tage']['fr'], s['einst']['gym-' + MO]), ('Locker di', 'Frei', {'mo': ['push']})); return a
+    a.ok(); s = a.st(); w = a.wo()['tage']; gl((w['di'], w['fr'], s['einst']['gym-' + MO]), ('Locker di', 'Frei', {'mo': ['push']})); return a
 @test
 def alte_fehlzeit_heilt(br):
     a = App(br, leer(laeufe={'x': {'datum': '2031-03-04', 'typ': 'Long', 'km': 15, 'dauer_s': 95}})); p = a.p; p.click('[data-go=verlauf]'); p.click('.view.on .list .row'); p.click('#d-edit'); a.ruhe()
@@ -204,8 +207,8 @@ def alte_fehlzeit_heilt(br):
 def konfliktwahl_gilt_nur_fuer_gezeigten_stand(br):
     a = App(br, leer(plan={MO: VOLL})); a.plan(); b = a.seite(); s = lambda p: p.click('#f-plan [type=submit]')
     a.plan(b); b.fill('#p-di', 'B1'); s(b); a.ruhe(b); a.ruhe(); a.p.fill('#p-di', 'A1'); s(a.p); a.p.click('text=Meine Fassung')
-    a.plan(b); b.fill('#p-di', 'B2'); s(b); a.ruhe(b); a.ruhe(); s(a.p); gl(a.st()['plan'][MO]['tage']['di'], 'B2'); assert a.p.inner_text('#p-err')
-    a.p.click('text=Die andere'); a.p.fill('#p-di', 'A2'); s(a.p); assert a.p.inner_text('#p-err'); a.p.click('text=Meine Fassung'); s(a.p); a.ruhe(); gl(a.st()['plan'][MO]['tage']['di'], 'A2'); return a
+    a.plan(b); b.fill('#p-di', 'B2'); s(b); a.ruhe(b); a.ruhe(); s(a.p); gl(a.wo()['tage']['di'], 'B2'); assert a.p.inner_text('#p-err')
+    a.p.click('text=Die andere'); a.p.fill('#p-di', 'A2'); s(a.p); assert a.p.inner_text('#p-err'); a.p.click('text=Meine Fassung'); s(a.p); a.ruhe(); gl(a.wo()['tage']['di'], 'A2'); return a
 @test
 def ziel_zwei_fenster(br):
     a = App(br, leer(ziele={'t': {'name': 'T', 'datum': '2031-05-04', 'distanz_km': 10, 'zielzeit_s': 3000}})); b = a.seite()

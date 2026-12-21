@@ -18,6 +18,27 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="app.css">
+<link rel="modulepreload" href="js/abgleich.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/datum.js">
+<link rel="modulepreload" href="js/import.js">
+<link rel="modulepreload" href="js/modell.js">
+<link rel="modulepreload" href="js/rechnen.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/ui/bogen.js">
+<link rel="modulepreload" href="js/ui/daten.js">
+<link rel="modulepreload" href="js/ui/dom.js">
+<link rel="modulepreload" href="js/ui/einfuegen.js">
+<link rel="modulepreload" href="js/ui/ernaehrung.js">
+<link rel="modulepreload" href="js/ui/geraete.js">
+<link rel="modulepreload" href="js/ui/heute.js">
+<link rel="modulepreload" href="js/ui/koerper.js">
+<link rel="modulepreload" href="js/ui/lauf.js">
+<link rel="modulepreload" href="js/ui/plan.js">
+<link rel="modulepreload" href="js/ui/rahmen.js">
+<link rel="modulepreload" href="js/ui/training.js">
+<link rel="modulepreload" href="js/ui/verlauf.js">
+<link rel="modulepreload" href="js/ui/ziel.js">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -239,7 +260,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="sync.js"></script>
-<script src="app.js"></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>
