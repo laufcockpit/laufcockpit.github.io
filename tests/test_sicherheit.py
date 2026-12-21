@@ -43,7 +43,7 @@ class App:
     def tag(s, D, p=None):   # Tag im Kalender öffnen
         p = p or s.p; p.click('[data-go=kalender]'); s.ruhe(p); p.click(f'.kt[data-tag="{D}"]', position={'x': 60, 'y': 8}); s.ruhe(p)
     def plan(s, p=None, mo=MO): p = p or s.p; p.click('[data-go=kalender]'); s.ruhe(p); p.click(f'[data-fk="ks-{mo}"]'); s.ruhe(p); p.click('#s-tag >> text=Plan bearbeiten'); s.ruhe(p)
-    def verlauf(s, p=None): p = p or s.p; p.click('[data-go=analyse]'); s.ruhe(p); p.click('.seg >> text=Läufe'); p.click('.view.on .list .row'); s.ruhe(p); p.click('#s-tag >> text=/^(Lauf )?[Bb]earbeiten$/'); s.ruhe(p)
+    def verlauf(s, p=None): p = p or s.p; p.click('[data-go=analyse]'); s.ruhe(p); p.click('.seg >> text=Läufe'); p.click('.ltab tbody tr'); s.ruhe(p); p.click('#s-tag >> text=/^(Lauf )?[Bb]earbeiten$/'); s.ruhe(p)
 
 T = []
 def test(f): T.append(f); return f
@@ -169,7 +169,7 @@ def lauf_formular_prueft(br):
 def mitternacht(br):
     a = App(br, leer(plan={MO: {'tage': {'mi': 'Gym Push', 'do': 'Gym Pull'}, 'kurz': {'mi': 'Push', 'do': 'Pull'}}})); p = a.p
     assert 'Mittwoch' in p.inner_text('.view.on .topbar'); p.clock.run_for(12 * 3600 * 1000 + 30000); assert 'Donnerstag' in p.inner_text('.view.on .topbar')
-    p.click('.view.on .gchk'); gl(a.gym()['2031-03-06'], [['Pull', True]]); gl(a.gym()['2031-03-05'], [['Push', False]])
+    p.click('.view.on >> text=Abhaken'); a.ruhe(); gl(a.gym()['2031-03-06'], [['Pull', True]]); gl(a.gym()['2031-03-05'], [['Push', False]])
     p.clock.run_for(4 * 24 * 3600 * 1000); assert 'Montag' in p.inner_text('.view.on .topbar'); p.click('[data-go=kalender]'); gl(p.get_attribute('.kw.jetzt', 'data-woche'), '2031-03-10'); return a
 @test
 def import_prueft_werte(br):

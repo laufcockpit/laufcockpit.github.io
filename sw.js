@@ -1,10 +1,10 @@
 /* Lauf-Cockpit Service Worker. Die App-Dateien einer Version gehören zusammen: Eine neue Version wird erst vollständig geladen und
    geprüft (SHA-256 je Datei), dann ersetzt sie die alte im Ganzen. Bricht die Verbindung mitten im Update ab, bleibt die alte Version.
    CACHE und SHELL schreibt werkzeug/stand.py, nicht von Hand ändern. */
-const CACHE = 'laufcockpit-v17';
+const CACHE = 'laufcockpit-v18';
 const SHELL = {
-  'index.html': '12498bbdb35a2d2a',
-  'app.css': '129d723e3b2c4c8c',
+  'index.html': '2e56064ce0c05d2b',
+  'app.css': 'be6038b9bfa510ae',
   'manifest.webmanifest': 'a91ea99a5c92d833',
   'fonts/barlow-condensed-600.woff2': '215a93c696f44203',
   'fonts/barlow-condensed-700.woff2': '3787a5a419171630',
@@ -14,29 +14,31 @@ const SHELL = {
   'icons/icon-512.png': '5e8483d86a638744',
   'icons/icon-maskable-512.png': 'c568d7232d5584b8',
   'js/abgleich.js': 'ed4a894242885783',
-  'js/app.js': '91c9a4063cb95af9',
-  'js/datum.js': '74c2ef6033b41508',
-  'js/import.js': '2434622963b64c6b',
-  'js/modell.js': 'd5f77d00c6a2b464',
+  'js/app.js': '045fb1c626400185',
+  'js/datum.js': 'ebbcf33e3245008e',
+  'js/import.js': '483bb6998381f240',
+  'js/modell.js': '8f2157e40b1c4d7c',
   'js/planung.js': '00b850b1f40d54e6',
-  'js/rechnen.js': '300c41110fbd8ade',
+  'js/rechnen.js': '7a65642a002918ff',
   'js/store.js': 'a23dd603ac6c5b00',
-  'js/ui/analyse.js': 'd1603143cd525d96',
+  'js/ui/analyse.js': 'df3f72a9c3b83604',
+  'js/ui/bericht.js': '369d91b955ed0e1d',
   'js/ui/bogen.js': '41cabe41e2a9c0e7',
-  'js/ui/daten.js': '5ceadc2f86cc0614',
-  'js/ui/dom.js': 'da4eb78ccea75cd3',
+  'js/ui/daten.js': '617f8460081f4bb7',
+  'js/ui/dom.js': '8fdd296c52c7d82c',
   'js/ui/einfuegen.js': '098afe4c76cec8aa',
   'js/ui/einheit.js': '20d021b4dc1324e0',
-  'js/ui/ernaehrung.js': '668fde9673c789a0',
+  'js/ui/ernaehrung.js': 'd8c7c1db98cbc87c',
   'js/ui/geraete.js': '83a651fa88ccf35d',
-  'js/ui/heute.js': '0119cc011eb64e58',
-  'js/ui/kalender.js': '81257af756ae9174',
-  'js/ui/koerper.js': 'b61746fc05c10949',
-  'js/ui/lauf.js': 'df76883fb9a06811',
-  'js/ui/plan.js': '3d039b8bfe99c28e',
+  'js/ui/heute.js': 'd47c3d0ffdab999a',
+  'js/ui/kalender.js': 'ac57410e758681a9',
+  'js/ui/koerper.js': 'e6f4865eee4a6c56',
+  'js/ui/lauf.js': '407797a26c9b786d',
+  'js/ui/plan.js': '5a410836fac4f907',
+  'js/ui/puls.js': '6f522c645d6c7848',
   'js/ui/rahmen.js': 'd4cfe1fcfc9a442a',
-  'js/ui/tag.js': '7a60a0ce5293ce30',
-  'js/ui/ziel.js': '005be342bda8433a'
+  'js/ui/tag.js': '84a4f47789002f8b',
+  'js/ui/ziel.js': '196cff192b624c39'
 };
 const ganz = async (name, soll) => {
   const res = await fetch(new Request(name, { cache: 'reload' })); if (!res.ok) throw new Error(name + ': ' + res.status);

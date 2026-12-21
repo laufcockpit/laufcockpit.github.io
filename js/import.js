@@ -2,7 +2,7 @@
 import { canon } from './abgleich.js';
 import { addDays, DAUER_MAX, de, dShort, isDate, isObj, monday, PACE_MAX, PACE_MIN, TAGE, TAGN, todayIso, TYPN } from './datum.js';
 import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
-import { cleanErn, cleanHoehe, cleanRennplan } from './rechnen.js';
+import { cleanBeschwerden, cleanErn, cleanHoehe, cleanRennplan } from './rechnen.js';
 import { store, Z } from './store.js';
 
 function b64urlDecode(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const bin = atob(str); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
@@ -17,7 +17,7 @@ const TYPOK = ['Locker', 'Long', 'Qualität', 'Wettkampf'];
 const okId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && !(id in {});
 const RUN_NUM = { km: [0.01, 300], dauer_s: [10, DAUER_MAX], hf: [30, 250], hf_max: [30, 250], hm: [0, 20000], rpe: [1, 10], kern_pace_s: [PACE_MIN, PACE_MAX], ferse: [0, 3] };
 const RUN_TXT = ['intensitaet', 'kern', 'energie', 'schlaf', 'magen', 'strecke', 'notiz', 'geaendert'];
-const RUN_NAME = { datum: 'Datum', typ: 'Art', ort: 'Ort', km: 'Distanz', dauer_s: 'Dauer', hf: 'Ø Puls', hf_max: 'max. Puls', hm: 'Höhenmeter', rpe: 'RPE', kern_pace_s: 'Kern-Pace', ferse: 'Ferse', intensitaet: 'Format', kern: 'Kernteil', energie: 'Energie', schlaf: 'Schlaf', magen: 'Magen', strecke: 'Strecke', notiz: 'Notiz' };
+const RUN_NAME = { datum: 'Datum', typ: 'Art', ort: 'Ort', km: 'Distanz', dauer_s: 'Dauer', hf: 'Ø Puls', hf_max: 'max. Puls', hm: 'Höhenmeter', rpe: 'RPE', kern_pace_s: 'Kern-Pace', ferse: 'Ferse', beschwerden: 'Beschwerden', intensitaet: 'Format', kern: 'Kernteil', energie: 'Energie', schlaf: 'Schlaf', magen: 'Magen', strecke: 'Strecke', notiz: 'Notiz' };
 // Prüft einen Lauf. Ergebnis: { r } oder { grund }, dazu weg: Namen verworfener Einzelwerte.
 // Backup (eigene Daten): Werte bleiben, wie sie sind, auch Felder, die diese Version nicht kennt.
 function cleanRun(r, backup) {
@@ -35,6 +35,7 @@ function cleanRun(r, backup) {
   });
   if (o.ferse != null && ![0, 1, 2, 3].includes(o.ferse)) delete o.ferse;
   RUN_TXT.forEach((k) => { if (typeof r[k] === 'string' && r[k].trim()) o[k] = r[k].trim().slice(0, 500); });
+  if (!backup && r.beschwerden != null) { const b = cleanBeschwerden(r.beschwerden); if (b) o.beschwerden = b; else weg.push(RUN_NAME.beschwerden); }
   return { r: o, weg };
 }
 // Von Hand eingetragen: Datum plus Zufall, damit zwei Geräte am selben Tag nicht dieselbe id vergeben

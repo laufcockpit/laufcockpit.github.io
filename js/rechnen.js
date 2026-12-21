@@ -1,6 +1,6 @@
 /* Rechnen: Wochen, Schätzung, Tagesbedarf, Wochenbericht. Ohne Oberfläche. */
 import { addDays, DAY, de, dFull, dShort, dur, FERSE, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
-import { einheitenAm, goals, gymAm, istErledigt, kurzVon, planFor, runs } from './modell.js';
+import { aenderungen, einheitenAm, goals, gymAm, istErledigt, kurzVon, planFor, runs } from './modell.js';
 import { store } from './store.js';
 
 export function weeks(R, from, to) {
@@ -26,14 +26,47 @@ export function firstPred(R, km) { if (!R.length) return null; for (let k = addD
 export function verdict(pred, g, wl) {
   if (!pred || !g.zielzeit_s) return { cls: '', txt: 'keine Daten', pw: null };
   const need = (pred.t - g.zielzeit_s) / pred.t;
+  if (g.datum < todayIso()) return { cls: '', txt: 'vorbei', pw: null };
   if (need <= 0) return { cls: 'ok', txt: 'auf Kurs', pw: 0 };
-  if (wl <= 0) return { cls: 'bad', txt: 'vorbei', pw: null };
+  if (wl <= 1) return { cls: 'warn', txt: 'Rennwoche', pw: null };   // für „pro Woche“ ist es zu kurz
   const pw = (need / wl) * 100;
   if (pw <= 0.25) return { cls: 'ok', txt: 'auf Kurs', pw };
   if (pw <= 0.5) return { cls: 'warn', txt: 'ambitioniert', pw };
   return { cls: 'bad', txt: 'sehr ambitioniert', pw };
 }
-export function peakKm(g) { const d = g.distanz_km, base = d <= 5.5 ? 28 : d <= 11 ? 35 : d <= 22 ? 42 : 60; return Math.round(base * Math.max(0.75, Math.min(1.25, 330 / (g.zielzeit_s / d)))); }
+// Wochenumfang in der Spitze laut Fahrplan (Recherche 12/2026: 40 bis 45 km für den Halbmarathon bei vier Läufen)
+export function spitze(g) { const d = g.distanz_km; return d <= 5.5 ? [25, 30] : d <= 11 ? [30, 38] : d <= 22 ? [40, 45] : [50, 60]; }
+// Kein Lauf mehr als 10 % länger als der längste der letzten 30 Tage (Beobachtungsstudie mit 5.205 Läufern, ersetzt „+10 % pro Woche“)
+export function langGrenze(R, t = todayIso()) {
+  const ab = addDays(t, -30), L = R.filter((x) => x.km && x.datum >= ab && x.datum <= t).sort((x, y) => y.km - x.km)[0];
+  return L ? { r: L, km: L.km, bis: Math.round(L.km * 11) / 10 } : null;
+}
+/* Tempo bei gleichem Puls: nur lockere Läufe, draußen und Band getrennt. Umgerechnet wird über Schläge pro Kilometer auf einen
+   gemeinsamen Puls. Das zeigt eine Richtung, keine Messung: Hügel, Hitze und Tagesform bleiben drin, deshalb immer mit Streuung. */
+const mittel = (A) => A.reduce((a, x) => a + x, 0) / A.length;
+export function pulsTempo(R, band = false, t = todayIso()) {
+  const P = R.filter((r) => r.typ === 'Locker' && (r.ort === 'Band') === band && r.hf && r.pace_s && r.km >= 3 && r.dauer_s >= 1200 && r.datum <= t && r.datum >= addDays(t, -180));
+  if (P.length < 4) return null;
+  const hf = P.slice(-20).map((r) => r.hf).sort((a, b) => a - b), ref = Math.round(hf[Math.floor(hf.length / 2)] / 5) * 5;
+  const X = P.filter((r) => Math.abs(r.hf - ref) <= 15).map((r) => ({ r, d: r.datum, p: r.pace_s * r.hf / ref, huegel: r.hm != null && r.hm / r.km > 12 }));
+  if (X.length < 4) return null;
+  X.forEach((x, i) => { const vor = X.slice(Math.max(0, i - 4), i + 1).filter((y) => y.d >= addDays(x.d, -42)); x.m = mittel(vor.map((y) => y.p)); x.n = vor.length; });
+  const letzte = X[X.length - 1], streu = Math.sqrt(mittel(X.map((x) => (x.p - x.m) ** 2))), alt = X.filter((x) => x.n >= 3 && x.d <= addDays(letzte.d, -42)).pop();
+  const diff = alt && letzte.n >= 3 ? letzte.m - alt.m : null;
+  return { X, ref, jetzt: letzte.m, streu, diff, seit: alt ? alt.d : null, klar: diff != null && Math.abs(diff) > streu };
+}
+export function pulsRichtung(E) {
+  if (E.diff == null) return 'Noch zu wenige Läufe für eine Richtung.';
+  const s = Math.abs(Math.round(E.diff)), w = Math.round((+parse(E.X[E.X.length - 1].d) - +parse(E.seit)) / (7 * DAY));
+  return s < 2 ? 'Seit ' + w + ' Wochen etwa gleich.' : s + ' s/km ' + (E.diff < 0 ? 'schneller' : 'langsamer') + ' als vor ' + w + ' Wochen' + (E.klar ? '.' : ', noch innerhalb der Streuung.');
+}
+// ---- Beschwerden: Ferse als eigenes Feld, weitere Stellen als Liste beschwerden: [{ ort, wert 1–3 }] ----
+export const cleanBeschwerden = (a) => {
+  if (!Array.isArray(a)) return null; const M = new Map();
+  a.slice(0, 8).forEach((x) => { if (!x || typeof x !== 'object' || typeof x.ort !== 'string') return; const ort = x.ort.trim().slice(0, 40), w = typeof x.wert === 'string' ? FERSE.findIndex((f) => f.toLowerCase() === x.wert.trim().toLowerCase()) : +x.wert; if (ort && [1, 2, 3].includes(w)) M.set(ort.toLowerCase(), { ort, wert: w }); });
+  return [...M.values()];
+};
+export const beschwerden = (r) => (r.ferse > 0 ? [{ ort: 'Ferse', wert: r.ferse }] : []).concat(cleanBeschwerden(r.beschwerden) || []);
 export function nextGoal() { const t = todayIso(); return goals().find((z) => z.datum >= t) || null; }
 export const weeksLeft = (g) => Math.max(0, Math.round((+parse(g.datum) - +parse(todayIso())) / (7 * DAY)));
 
@@ -110,12 +143,18 @@ function gymLine(start) {
   for (let i = 0; i < 7; i++) gymAm(addDays(start, i)).forEach((u) => out.push(TAGN[i] + ' ' + kurzVon(u).label + ' ' + (istErledigt(u) ? 'erledigt' : addDays(start, i) < t ? 'nicht abgehakt' : 'geplant')));
   return out.length ? 'Gym (abgehakt in der App): ' + out.join(' | ') : null;
 }
-export function weekSummary(woche) {
+const amTag = (D) => TAGN[(parse(D).getUTCDay() + 6) % 7] + ' ' + dShort(D);
+function planLine(mo) {
+  const X = aenderungen(mo).map(({ u, von, nach, was }) => { const n = kurzVon(u).label || u.titel || 'Einheit'; return was === 'verschoben' ? n + ' von ' + amTag(von) + ' auf ' + amTag(nach) + ' verschoben' : was === 'entfallen' ? n + ' am ' + amTag(nach) + ' entfallen' + (u.grund !== 'ohne' ? ' (' + u.grund + ')' : '') : was === 'weg' ? n + ' am ' + amTag(nach) + ' gestrichen' : n + ' am ' + amTag(nach) + ' von Hand geändert oder ergänzt'; });
+  return X.length ? 'Von mir am Plan geändert: ' + X.join(' | ') : null;
+}
+// Bericht über eine Woche und die davor, zum Einfügen im Chat. frage: freier Text am Ende
+export function weekSummary(woche, frage) {
   const R = runs(), t = todayIso(), jetzt = monday(t), mo = woche || jetzt, prev = addDays(mo, -7);
   const line = (r) => {
     const bits = [runTitle(r)];
     const m = [r.km ? de(r.km, 2) + ' km' : null, r.dauer_s ? dur(r.dauer_s) : null, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? 'Ø ' + r.hf + (r.hf_max ? ' / max ' + r.hf_max : '') + ' bpm' : null, r.hm != null ? r.hm + ' Hm' : null].filter(Boolean).join(', ');
-    const k = [r.kern ? 'Kern: ' + r.kern + (r.kern_pace_s ? ' (Ø ' + pace(r.kern_pace_s) + ')' : '') : null, r.rpe ? 'RPE ' + r.rpe : null, r.ferse != null ? 'Ferse ' + FERSE[r.ferse] : null, r.energie ? 'Energie ' + r.energie : null, r.schlaf ? 'Schlaf ' + r.schlaf : null, r.magen ? 'Magen ' + r.magen : null].filter(Boolean).join(', ');
+    const k = [r.kern ? 'Kern: ' + r.kern + (r.kern_pace_s ? ' (Ø ' + pace(r.kern_pace_s) + ')' : '') : null, r.rpe ? 'RPE ' + r.rpe : null, r.ferse != null ? 'Ferse ' + FERSE[r.ferse] : null, ...(cleanBeschwerden(r.beschwerden) || []).map((x) => x.ort + ' ' + FERSE[x.wert]), r.energie ? 'Energie ' + r.energie : null, r.schlaf ? 'Schlaf ' + r.schlaf : null, r.magen ? 'Magen ' + r.magen : null].filter(Boolean).join(', ');
     return '- ' + TAGN[(parse(r.datum).getUTCDay() + 6) % 7] + ' ' + dShort(r.datum) + ': ' + bits.join('') + (m ? ': ' + m : '') + (k ? '. ' + k : '') + (r.notiz ? '. Notiz: ' + r.notiz : '');
   };
   const block = (start, label) => {
@@ -123,11 +162,12 @@ export function weekSummary(woche) {
     const p = planFor(start);
     return [label + ' (' + dShort(start) + ' bis ' + dShort(addDays(start, 6)) + '): ' + de(km, 1) + ' km in ' + wordRuns(wk.length),
       Object.keys(p).length ? 'Plan: ' + TAGE.filter((k) => p[k]).map((k) => TAGN[TAGE.indexOf(k)] + ' ' + p[k]).join(' | ') : null,
+      planLine(start),
       gymLine(start),
       ...wk.map(line)].filter(Boolean).join('\n');
   };
   const st = streak(R), g = nextGoal(), pr = g ? predict(R, g.distanz_km) : null;
   return ['Lauf-Cockpit, Stand ' + dFull(t), '', block(mo, mo === jetzt ? 'Diese Woche' : 'Woche'), '', block(prev, 'Vorwoche'), '',
     'Ferse: ' + plural(st.n, 'Lauf', 'Läufe') + ' in Folge ohne deutliches Signal',
-    g ? 'Ziel: ' + g.name + ' am ' + dFull(g.datum) + ', Zielzeit ' + dur(g.zielzeit_s) + (pr ? ', Schätzung heute ' + dur(pr.t) : '') : null].filter((x) => x != null).join('\n');
+    g ? 'Ziel: ' + g.name + ' am ' + dFull(g.datum) + ', Zielzeit ' + dur(g.zielzeit_s) + (pr ? ', Schätzung heute ' + dur(pr.t) : '') : null, frage && frage.trim() ? '\nMeine Frage: ' + frage.trim() : null].filter((x) => x != null).join('\n');
 }

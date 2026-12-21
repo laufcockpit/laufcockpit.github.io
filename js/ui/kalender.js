@@ -2,7 +2,8 @@
 import { addDays, DAY, de, dLong, dShort, isoWeek, MON, monday, MONL, parse, TAGN, todayIso } from '../datum.js';
 import { beschreibe, laeufeNachTag, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl } from '../planung.js';
 import { statt } from './bogen.js';
-import { dataBtn, laufBtn, wocheKopieren } from './daten.js';
+import { openBericht } from './bericht.js';
+import { dataBtn, laufBtn } from './daten.js';
 import { $, $$, breit, h, icon, motion, topbar, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { legeAuf } from './einheit.js';
@@ -68,7 +69,7 @@ function raster(K) {
   W.forEach((w) => { const B = wochenBild(w, K.L, K.T, K.t); g.append(h('div', { class: 'kw' + (B.aktuell ? ' jetzt' : ''), role: 'row', 'data-woche': w }, B.tage.map((T) => zelle(T, B, K, fokus, ansicht === 'monat' && T.D.slice(0, 7) !== ym, W[0])), wochenSpalte(B))); });
   g.addEventListener('click', (e) => { if (gezogen) return; const c = e.target.closest('.kt'); if (c) statt(() => zeige(c.dataset.tag, klickZiel(e))); });
   g.addEventListener('keydown', tasten);
-  root.append(g, h('div', { class: 'kfuss' }, legende(), h('div', { class: 'kakt' }, h('button', { class: 'link', type: 'button', onclick: () => wocheKopieren(W.includes(cur) ? cur : mo) }, icon('copy'), 'Woche an Claude'), h('button', { class: 'link', type: 'button', onclick: () => openImport('') }, icon('paste'), 'Von Claude einfügen'))));
+  root.append(g, h('div', { class: 'kfuss' }, legende(), h('div', { class: 'kakt' }, h('button', { class: 'link', type: 'button', onclick: () => openBericht(W.includes(cur) ? cur : mo) }, icon('copy'), 'Woche an Claude'), h('button', { class: 'link', type: 'button', onclick: () => openImport('') }, icon('paste'), 'Von Claude einfügen'))));
   $('#v-kalender').replaceChildren(root); markiere();
   ziehbar(g); radRolle(g);
 }
@@ -162,7 +163,7 @@ function handy(K) {
   const liste = h('div', { class: 'kliste' });
   const n = 4 + (R_.kal.mehr || 0); for (let i = 0; i < n; i++) liste.append(wochenKarte(addDays(mo, 7 * i), K));
   const ende = h('div', { class: 'kende', 'aria-hidden': 'true' });
-  root.append(mini, h('div', { class: 'kakt' }, h('button', { class: 'link', type: 'button', onclick: () => wocheKopieren(mo) }, icon('copy'), 'Woche an Claude'), h('button', { class: 'link', type: 'button', onclick: () => openImport('') }, icon('paste'), 'Von Claude einfügen')), liste, ende);
+  root.append(mini, h('div', { class: 'kakt' }, h('button', { class: 'link', type: 'button', onclick: () => openBericht(mo) }, icon('copy'), 'Woche an Claude'), h('button', { class: 'link', type: 'button', onclick: () => openImport('') }, icon('paste'), 'Von Claude einfügen')), liste, ende);
   $('#v-kalender').replaceChildren(root); markiere();
   if ('IntersectionObserver' in window) { if (handy.io) handy.io.disconnect(); handy.io = new IntersectionObserver((E) => { if (!E.some((x) => x.isIntersecting) || R_.kal.mehr > 100) return; for (let i = 0; i < 3; i++) liste.append(wochenKarte(addDays(mo, 7 * (4 + R_.kal.mehr++)), K)); markiere(); }, { rootMargin: '400px' }); handy.io.observe(ende); }
 }

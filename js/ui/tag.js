@@ -1,15 +1,14 @@
 /* Detailspalte: ein Tag mit seinen Einheiten und Läufen, oder eine ganze Woche. Auf schmalen Bildschirmen ein Bogen. */
 import { addDays, de, dLong, dShort, dur, ETAG, FERSE, FTAG, isoWeek, pace, TAGN, todayIso } from '../datum.js';
-import { istErledigt, kurzVon, runs, setzeErledigt } from '../modell.js';
-import { ernTag, runTitle } from '../rechnen.js';
+import { einheitenAm, heimRoh, heimTag, istErledigt, konfliktAm, kurzVon, loeseKonflikt, runs, setzeErledigt } from '../modell.js';
+import { cleanBeschwerden, ernTag } from '../rechnen.js';
 import { laeufeNachTag, laufVorlage, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zuletztGleich } from '../planung.js';
 import { save, store } from '../store.js';
 import { B, openSheet, statt } from './bogen.js';
-import { wocheKopieren } from './daten.js';
+import { openBericht } from './bericht.js';
 import { $, h, icon, tag, toast, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { GRUENDE, openEinheit, openMove, setzeAusfall } from './einheit.js';
-import { konfliktBox } from './heute.js';
 import { openRun } from './lauf.js';
 import { openPlan } from './plan.js';
 import { checkDay, neuZeichnen, R_ } from './rahmen.js';
@@ -24,12 +23,20 @@ export function openDetail(id) { const r = store.laeufe[id]; if (r) openTag(r.da
 export function tagAuffrischen() { if (S && B.offen === dlg) male(); }
 $('[data-close]', dlg).addEventListener('click', () => { S = null; });
 
+// Der Wochenplan wurde auf einem Gerät mit alter Version geändert, während der Tag hier schon eigene Einheiten hat
+export function konfliktBox(day) {
+  const v = konfliktAm(day); if (!v) return null;
+  const v2 = heimRoh(day).some((u) => !u.weg && u.datum !== day) || einheitenAm(day).some((u) => heimTag(u) !== day) ? h('p', { class: 'hint', text: 'Verschobene Einheiten bleiben in beiden Fällen an ihrem Tag.' }) : null;
+  const nimm = (meine) => { loeseKonflikt(day, meine); if (save()) { toast(meine ? 'Deine Fassung bleibt' : 'Andere Fassung übernommen'); neuZeichnen(); } };
+  return h('div', { class: 'konflikt' }, h('p', null, 'Auf einem anderen Gerät steht für diesen Tag: ', h('b', { text: v.t || v.z || (v.d ? 'nur Details' : 'nichts geplant') }), v.d ? h('span', { class: 'kd', text: v.d }) : null),
+    v2, h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(true) }, 'Behalten'), h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(false) }, 'Andere nehmen')));
+}
 export function abhaken(u) {
   if (checkDay()) { toast('Ein neuer Tag hat begonnen, die Anzeige ist aktualisiert.'); return; }
   setzeErledigt(u, !istErledigt(u)); if (save()) neuZeichnen();
 }
-const fakt = (k, v) => (v ? h('div', null, h('dt', { text: k }), h('dd', { text: v })) : null);
-const fakten = (X) => { const Y = X.filter(Boolean); return Y.length ? h('dl', { class: 'fakten' }, Y) : null; };
+export const fakt = (k, v) => (v ? h('div', null, h('dt', { text: k }), h('dd', { text: v })) : null);
+export const fakten = (X) => { const Y = X.filter(Boolean); return Y.length ? h('dl', { class: 'fakten' }, Y) : null; };
 const knopf = (txt, ic, fn, cls) => h('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick: fn }, ic ? icon(ic) : null, txt);
 const minText = (u) => { if (!u) return ''; const d = kurzVon(u).dur; if (d) return d.replace(/′$/, ' min'); const m = u.soll && u.soll.min; return m ? de(m, m % 1 ? 1 : 0) + ' min' : ''; };
 // Ablauf: Zeilen mit Strich oder Punkt werden zur Liste
@@ -43,7 +50,7 @@ export function laufFakten(r, rest) {   // rest: ohne das, was schon im Vergleic
     fakt('Puls', r.hf ? 'Ø ' + r.hf + (r.hf_max ? ', max. ' + r.hf_max : '') : r.hf_max ? 'max. ' + r.hf_max : ''), fakt('Schläge pro km', r.hf && r.pace_s ? String(Math.round(r.hf * r.pace_s / 60)) : ''), fakt('Höhenmeter', r.hm != null ? r.hm + ' m' : ''), fakt('Anstrengung', r.rpe ? 'RPE ' + r.rpe : ''), fakt('Ort', r.ort === 'Band' ? 'Band' : ''), fakt('Strecke', r.strecke || '')]);
 }
 export function koerperTags(r) {
-  const T = [r.ferse != null ? tag('Ferse ' + FERSE[r.ferse], FTAG[r.ferse]) : null, r.energie ? tag('Energie ' + r.energie, ETAG[r.energie]) : null, r.schlaf ? tag('Schlaf ' + r.schlaf, r.schlaf === 'gut' ? 'ok' : r.schlaf === 'schlecht' ? 'warn' : '') : null, r.magen ? tag('Magen ' + r.magen, r.magen === 'ok' ? 'ok' : 'warn') : null].filter(Boolean);
+  const T = [r.ferse != null ? tag('Ferse ' + FERSE[r.ferse], FTAG[r.ferse]) : null, ...(cleanBeschwerden(r.beschwerden) || []).map((x) => tag(x.ort + ' ' + FERSE[x.wert], FTAG[x.wert])), r.energie ? tag('Energie ' + r.energie, ETAG[r.energie]) : null, r.schlaf ? tag('Schlaf ' + r.schlaf, r.schlaf === 'gut' ? 'ok' : r.schlaf === 'schlecht' ? 'warn' : '') : null, r.magen ? tag('Magen ' + r.magen, r.magen === 'ok' ? 'ok' : 'warn') : null].filter(Boolean);
   return T.length ? h('div', { class: 'tags' }, T) : null;
 }
 // Plan und Lauf nebeneinander
@@ -108,7 +115,7 @@ function maleWoche() {
   const kopf = W.zukunft ? (W.min ? stunden(W.min) : W.plan ? 'Geplant' : 'Kein Plan') : de(W.km, 1) + ' km';
   return [h('section', { class: 'eteil' }, h('div', { class: 'ek1' }, h('h3', { text: kopf })), W.zukunft && W.min ? h('p', { class: 'est', text: 'Laufen geplant' }) : null,
     fakten([fakt('Läufe', W.laufSoll ? (W.zukunft ? String(W.laufSoll) : W.laufIst + ' von ' + W.laufSoll + (W.plus ? ', dazu ' + W.plus + ' ungeplant' : '')) : W.laeufe ? String(W.laeufe) : ''), fakt('Gym', W.gymSoll ? (W.zukunft ? String(W.gymSoll) : W.gymIst + ' von ' + W.gymSoll) : ''), fakt('Umfang nach Plan', W.kmSoll ? 'ca. ' + Math.round(W.kmSoll) + ' km' : ''), fakt('Gelaufene Zeit', zeit ? stunden(zeit) : '')]),
-    h('div', { class: 'akt' }, knopf(W.plan ? 'Plan bearbeiten' : 'Plan anlegen', 'edit', () => openPlan(mo), 'sec'), knopf('Woche an Claude', 'copy', () => wocheKopieren(mo), 'sec'), knopf('Von Claude einfügen', 'paste', () => openImport(''), 'sec'))),
+    h('div', { class: 'akt' }, knopf(W.plan ? 'Plan bearbeiten' : 'Plan anlegen', 'edit', () => openPlan(mo), 'sec'), knopf('Woche an Claude', 'copy', () => openBericht(mo), 'sec'), knopf('Von Claude einfügen', 'paste', () => openImport(''), 'sec'))),
   h('section', { class: 'eauch' }, h('h4', { text: 'Tage' }), h('ul', null, W.tage.flatMap((T, i) => (T.zeilen.length ? T.zeilen : [null]).map((z, n) => h('li', null, h('button', { type: 'button', class: 'mt7', onclick: () => openTag(T.D, z ? { id: z.u && z.u.id, lauf: z.r && z.r.id } : {}) }, h('i', { class: 'wt7', text: n ? '' : TAGN[i] }), z && z.status !== 'frei' ? zeichen(zeilenTyp(z)) : h('span'), h('span', { text: z ? (z.status === 'frei' ? 'Frei' : zeilenName(z)) : '–' }), h('b', { text: z ? (z.status === 'entfallen' ? 'entfiel' : z.status === 'offen' ? 'offen' : zeilenZahl(z) + (z.r && z.r.km ? ' km' : '') || (z.status === 'erledigt' ? 'erledigt' : '')) : '' }))))))) ];
 }
 function male() { $('#tag-b').replaceChildren(...(S.woche ? maleWoche() : maleTag()).filter(Boolean)); }

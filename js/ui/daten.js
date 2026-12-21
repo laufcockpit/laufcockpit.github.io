@@ -1,8 +1,8 @@
 /* Daten: Backup, Woche an Claude, alles löschen, Installation. */
 import { APP_VERSION, isDate, isObj, plural, todayIso } from '../datum.js';
 import { wochenMitPlan } from '../modell.js';
-import { weekSummary } from '../rechnen.js';
 import { DEFEKT_KEY, leeren, persist, saveCfg, store, Z } from '../store.js';
+import { openBericht } from './bericht.js';
 import { B, closeSheet, openSheet } from './bogen.js';
 import { $, h, icon, saveFile, toast } from './dom.js';
 import { openImport, showPreview } from './einfuegen.js';
@@ -19,12 +19,7 @@ export function openData() {
   paintSync(); openSheet($('#s-data'));
 }
 $('#m-import').addEventListener('click', () => { openImport(''); });
-$('#m-week').addEventListener('click', () => wocheKopieren());
-export async function wocheKopieren(mo) {
-  const txt = weekSummary(mo);
-  try { await navigator.clipboard.writeText(txt); toast('Woche kopiert. Jetzt im Chat einfügen.'); }
-  catch (e) { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste-btn').hidden = true; }
-}
+$('#m-week').addEventListener('click', () => openBericht());
 export function backupSpeichern() {
   const data = { app: 'laufcockpit', version: 2, exportiert: new Date().toISOString(), laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst };
   saveFile(JSON.stringify(data, null, 1), 'laufcockpit-backup-' + todayIso() + '.json');

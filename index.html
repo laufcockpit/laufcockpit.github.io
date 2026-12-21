@@ -26,6 +26,7 @@
 <link rel="modulepreload" href="js/rechnen.js">
 <link rel="modulepreload" href="js/store.js">
 <link rel="modulepreload" href="js/ui/analyse.js">
+<link rel="modulepreload" href="js/ui/bericht.js">
 <link rel="modulepreload" href="js/ui/bogen.js">
 <link rel="modulepreload" href="js/ui/daten.js">
 <link rel="modulepreload" href="js/ui/dom.js">
@@ -38,6 +39,7 @@
 <link rel="modulepreload" href="js/ui/koerper.js">
 <link rel="modulepreload" href="js/ui/lauf.js">
 <link rel="modulepreload" href="js/ui/plan.js">
+<link rel="modulepreload" href="js/ui/puls.js">
 <link rel="modulepreload" href="js/ui/rahmen.js">
 <link rel="modulepreload" href="js/ui/tag.js">
 <link rel="modulepreload" href="js/ui/ziel.js">
@@ -128,6 +130,7 @@
         <span class="lab">Wie war's?</span>
         <div class="f"><span class="lab" id="l-rpe">Anstrengung (RPE)</span><div class="chips rpe" data-chips="rpe" role="group" aria-labelledby="l-rpe"><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="7">7</button><button type="button" data-v="8">8</button><button type="button" data-v="9">9</button><button type="button" data-v="10">10</button></div></div>
         <div class="f"><span class="lab" id="l-ferse">Ferse</span><div class="chips c-ferse" data-chips="ferse" role="group" aria-labelledby="l-ferse"><button type="button" data-v="0">ruhig</button><button type="button" data-v="1">spürbar</button><button type="button" data-v="2">deutlich</button><button type="button" data-v="3">Schmerz</button></div></div>
+        <details class="mehr" id="r-orte"><summary>Andere Stelle</summary><div class="fs"><div class="f"><span class="lab" id="l-b-vorfuss">Vorfuß</span><div class="chips" data-chips="b-vorfuss" role="group" aria-labelledby="l-b-vorfuss"><button type="button" data-v="1">spürbar</button><button type="button" data-v="2">deutlich</button><button type="button" data-v="3">Schmerz</button></div></div><div class="f"><span class="lab" id="l-b-wade">Wade</span><div class="chips" data-chips="b-wade" role="group" aria-labelledby="l-b-wade"><button type="button" data-v="1">spürbar</button><button type="button" data-v="2">deutlich</button><button type="button" data-v="3">Schmerz</button></div></div><div class="f"><span class="lab" id="l-b-knie">Knie</span><div class="chips" data-chips="b-knie" role="group" aria-labelledby="l-b-knie"><button type="button" data-v="1">spürbar</button><button type="button" data-v="2">deutlich</button><button type="button" data-v="3">Schmerz</button></div></div><div class="f"><label for="r-bort">Weitere Stelle</label><input id="r-bort" type="text" maxlength="40" autocomplete="off" placeholder="z. B. Hüfte links"></div><div class="f"><span class="lab" id="l-b-frei">Stärke dort</span><div class="chips" data-chips="b-frei" role="group" aria-labelledby="l-b-frei"><button type="button" data-v="1">spürbar</button><button type="button" data-v="2">deutlich</button><button type="button" data-v="3">Schmerz</button></div></div></div></details>
         <div class="f"><span class="lab" id="l-energie">Energie</span><div class="chips" data-chips="energie" role="group" aria-labelledby="l-energie"><button type="button" data-v="gut">gut</button><button type="button" data-v="normal">normal</button><button type="button" data-v="schwer">schwer</button><button type="button" data-v="kraftlos">kraftlos</button></div></div>
         <div class="f"><span class="lab" id="l-schlaf">Schlaf davor</span><div class="chips" data-chips="schlaf" role="group" aria-labelledby="l-schlaf"><button type="button" data-v="gut">gut</button><button type="button" data-v="mittel">mittel</button><button type="button" data-v="schlecht">schlecht</button></div></div>
         <div class="f"><span class="lab" id="l-magen">Magen</span><div class="chips" data-chips="magen" role="group" aria-labelledby="l-magen"><button type="button" data-v="ok">ok</button><button type="button" data-v="Probleme">Probleme</button></div></div>
@@ -232,7 +235,7 @@
   <div class="sheet-b">
     <ul class="menu">
       <li><button type="button" id="m-import"><span class="mi"><svg aria-hidden="true"><use href="#i-paste"/></svg></span><span class="mt"><b>Von Claude einfügen</b><span>Import-Code aus dem Chat übernehmen</span></span></button></li>
-      <li><button type="button" id="m-week"><span class="mi"><svg aria-hidden="true"><use href="#i-copy"/></svg></span><span class="mt"><b>Woche an Claude</b><span>Zusammenfassung kopieren und im Chat einfügen</span></span></button></li>
+      <li><button type="button" id="m-week"><span class="mi"><svg aria-hidden="true"><use href="#i-copy"/></svg></span><span class="mt"><b>Woche an Claude</b><span>Bericht mit Frage kopieren und im Chat einfügen</span></span></button></li>
     </ul>
     <ul class="menu" id="m-sync-g">
       <li><button type="button" id="m-sync"><span class="mi"><svg aria-hidden="true"><use href="#i-sync"/></svg></span><span class="mt"><b id="m-sync-t">Geräte-Abgleich einrichten</b><span id="m-sync-s"></span></span></button></li>
@@ -251,6 +254,18 @@
     </ul>
     <p class="hint" id="m-info"></p>
   </div>
+</dialog>
+
+<!-- Woche an Claude -->
+<dialog class="sheet" id="s-bericht" aria-labelledby="s-bericht-t">
+  <div class="sheet-h"><h2 id="s-bericht-t">Woche an Claude</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="sheet-b">
+    <div class="bwahl"><button type="button" class="qbtn" id="b-zurueck" aria-label="Eine Woche früher"><svg aria-hidden="true"><use href="#i-links"/></svg></button><b id="b-woche" aria-live="polite"></b><button type="button" class="qbtn" id="b-vor" aria-label="Eine Woche später"><svg aria-hidden="true"><use href="#i-rechts"/></svg></button></div>
+    <div class="f"><label for="b-frage">Deine Frage dazu (freiwillig)</label><textarea id="b-frage" maxlength="1000" placeholder="z. B. Passt der Long Run am Sonntag trotz müder Beine?"></textarea></div>
+    <p class="err" id="b-err" role="alert"></p>
+    <details id="b-det"><summary>Text ansehen</summary><pre id="b-text"></pre></details>
+  </div>
+  <div class="sheet-f"><button type="button" class="btn" id="b-kopieren"><svg aria-hidden="true"><use href="#i-copy"/></svg>Kopieren</button></div>
 </dialog>
 
 <!-- Geräte-Abgleich -->

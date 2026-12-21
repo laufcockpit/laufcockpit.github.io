@@ -152,6 +152,16 @@ export const planFor = (mo) => wochenplan(mo).tage;
 export const wochenMitPlan = () => { const S = new Set(); Object.keys(store.plan).forEach((mo) => { if (isDate(mo) && TAGE.some((k, i) => einheitenAm(addDays(mo, i)).length)) S.add(mo); }); Object.entries(store.einst).forEach(([id, u]) => { if (istEinheit(id, u) && !u.weg) S.add(monday(u.datum)); }); return S; };
 export const laufGeplant = (D) => einheitenAm(D).some((u) => u.art === 'lauf' && u.status !== 'entfallen');
 export const gymAm = (D) => einheitenAm(D).filter((u) => u.art === 'gym');
+// Was der Nutzer in einer Woche selbst am Plan geändert hat (für den Wochenbericht)
+export function aenderungen(mo) {
+  const ende = addDays(mo, 6), drin = (D) => D >= mo && D <= ende, out = [];
+  Object.entries(store.einst).forEach(([id, u]) => {
+    if (!istEinheit(id, u) || !u.eigen || u.art === 'ruhe') return; const von = heimTag(u); if (!drin(von) && !drin(u.datum)) return;
+    if (u.weg && !einheitenAm(von).length && !u.titel && !u.kurz) return;
+    out.push({ u: { ...u, id }, von, nach: u.datum, was: u.weg ? 'weg' : u.grund ? 'entfallen' : u.datum !== von ? 'verschoben' : 'geaendert' });
+  });
+  return out.sort((a, b) => (a.von < b.von ? -1 : a.von > b.von ? 1 : 0));
+}
 // ---- Gym-Haken: hängen an Plantag und Name der Einheit ----
 const slug = (n) => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x';
 const hakenId = (u) => { const n = nameKey(u), w = slug(n); return 'h-' + heimTag(u) + '-' + (n.length > 24 ? w.slice(0, 16) + '-' + hash(n) : w) + (u.hk ? '_' + u.hk : ''); };

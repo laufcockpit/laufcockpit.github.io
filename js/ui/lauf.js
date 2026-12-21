@@ -1,9 +1,9 @@
 /* Lauf: Zeile in Listen, Eintragen und Bearbeiten. */
-import { DAY, de, dLong, dShort, dur, isDate, MON, num, pace, parse, parseDur, parsePace, todayIso, typKey } from '../datum.js';
+import { DAY, de, dLong, dShort, dur, isDate, MON, num, ORTE, pace, parse, parseDur, parsePace, todayIso, typKey } from '../datum.js';
 import { neueRunId } from '../import.js';
 import { einheitenAm, runs, verschiebe } from '../modell.js';
 import { ueblich } from '../planung.js';
-import { runTitle } from '../rechnen.js';
+import { cleanBeschwerden, runTitle } from '../rechnen.js';
 import { save, store, Z } from '../store.js';
 import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, spalteFrei, statt } from './bogen.js';
 import { $, h, toast, zeichen } from './dom.js';
@@ -21,6 +21,7 @@ export function runRow(r, opts) {
 }
 
 // ---- Lauf ----
+const BCHIP = ['b-vorfuss', 'b-wade', 'b-knie']; let beAlt = [];
 let editRun = null, runDs = null, vorlage = null;   // runDs: Dauer beim Öffnen; vorlage: geplante Einheit, aus der eingetragen wird
 const fr = $('#f-run');
 function syncQ() { $('#r-q').hidden = chipsGet('typ', fr) !== 'Qualität'; }
@@ -36,6 +37,9 @@ function oeffne(id, vor) {
   $('#r-hf').value = r && r.hf != null ? r.hf : ''; $('#r-hfmax').value = r && r.hf_max != null ? r.hf_max : ''; $('#r-hm').value = r && r.hm != null ? r.hm : '';
   chipsSet('intensitaet', r ? r.intensitaet : p.intensitaet || null, fr); $('#r-kern').value = r && r.kern ? r.kern : p.kern || ''; $('#r-kernpace').value = r && r.kern_pace_s ? pace(r.kern_pace_s) : '';
   chipsSet('rpe', r ? r.rpe : null, fr); chipsSet('ferse', r ? r.ferse : null, fr); chipsSet('energie', r ? r.energie : null, fr); chipsSet('schlaf', r ? r.schlaf : null, fr); chipsSet('magen', r ? r.magen : null, fr);
+  // Weitere Stellen nur zeigen, wenn dort schon etwas steht
+  const BE = (r && cleanBeschwerden(r.beschwerden)) || [], frei = BE.find((x) => !ORTE.includes(x.ort)); beAlt = BE;
+  ORTE.forEach((o, i) => { const x = BE.find((y) => y.ort === o); chipsSet(BCHIP[i], x ? x.wert : null, fr); }); $('#r-bort').value = frei ? frei.ort : ''; chipsSet('b-frei', frei ? frei.wert : null, fr); $('#r-orte').open = !!BE.length;
   $('#r-strecke').value = r && r.strecke ? r.strecke : ''; $('#r-notiz').value = r && r.notiz ? r.notiz : '';
   $('#dl-strecken').replaceChildren(...Array.from(new Set(Object.values(store.laeufe).map((x) => x && x.strecke).filter(Boolean))).map((n) => h('option', { value: n })));
   const del = $('#r-del'); del.hidden = !r; del.dataset.armed = ''; del.lastChild.textContent = 'Löschen';
@@ -75,6 +79,7 @@ fr.addEventListener('submit', (e) => {
   if (neu('r-hm') && aus(hm, 0, 9000)) { err.textContent = 'Höhenmeter bitte zwischen 0 und 9000.'; return; }
   if (km == null && !$('#r-dauer').value.trim()) { err.textContent = 'Trag mindestens Distanz oder Dauer ein.'; return; }
   // Auf dem aktuellen Stand aufsetzen: Unbekannte Felder und Änderungen aus einem anderen Fenster bleiben erhalten
+  if (chipsGet('b-frei', fr) && !$('#r-bort').value.trim()) { err.textContent = 'Schreib dazu, welche Stelle du meinst.'; return; }
   const doc = { ...(alt || {}) }, set = (k, v, ...ids) => { if (!neu(...ids)) return; if (v == null || v === '') delete doc[k]; else doc[k] = v; };
   const rpe = chipsGet('rpe', fr), ferse = chipsGet('ferse', fr), txt = (id) => $(id).value.trim();
   set('datum', datum, 'r-datum'); set('typ', typ, 'c:typ'); set('ort', chipsGet('ort', fr) || 'draußen', 'c:ort');
@@ -82,6 +87,11 @@ fr.addEventListener('submit', (e) => {
   if (alt && !neu('r-dauer') && ds && alt.dauer_s === runDs && Math.abs(ds - runDs) > 1) doc.dauer_s = ds;   // früher falsch gelesen (1:35 als 95 s): so speichern, wie es angezeigt wird
   set('hf', hf, 'r-hf'); set('hf_max', hfm, 'r-hfmax'); set('hm', hm, 'r-hm');
   set('rpe', rpe ? +rpe : null, 'c:rpe'); set('ferse', ferse != null ? +ferse : null, 'c:ferse');
+  if (neu(...BCHIP.map((c) => 'c:' + c), 'c:b-frei', 'r-bort')) {
+    const ort = $('#r-bort').value.trim(), da = beAlt.filter((x) => !ORTE.includes(x.ort)).slice(1);   // mehr als eine freie Stelle (aus einem Code) nicht verlieren
+    const L = ORTE.map((o, i) => ({ ort: o, wert: +chipsGet(BCHIP[i], fr) })).concat(ort ? [{ ort, wert: +(chipsGet('b-frei', fr) || 1) }] : [], da).filter((x) => x.wert);
+    if (L.length) doc.beschwerden = L; else delete doc.beschwerden;
+  }
   ['energie', 'schlaf', 'magen'].forEach((k) => set(k, chipsGet(k, fr), 'c:' + k));
   set('strecke', txt('#r-strecke'), 'r-strecke'); set('notiz', txt('#r-notiz'), 'r-notiz');
   if (q) { set('intensitaet', chipsGet('intensitaet', fr), 'c:intensitaet'); set('kern', txt('#r-kern'), 'r-kern'); set('kern_pace_s', kp, 'r-kernpace'); }

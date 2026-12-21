@@ -1,7 +1,8 @@
 /* Bereich Ziel: Schätzung, Rennplan, Umfangspfad, Wettkampf-Dialog. */
 import { addDays, DAY, de, dFull, dShort, dur, isDate, iso, MON, monday, num, pace, parse, parseDur, todayIso } from '../datum.js';
 import { goals } from '../modell.js';
-import { firstPred, nextGoal, peakKm, predict, segPts, signM, verdict, weeks, weeksLeft } from '../rechnen.js';
+import { laeufeNachTag, ueblich, wochenBild } from '../planung.js';
+import { firstPred, nextGoal, predict, segPts, signM, spitze, verdict, weeks, weeksLeft } from '../rechnen.js';
 import { save, store } from '../store.js';
 import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, statt } from './bogen.js';
 import { dataBtn } from './daten.js';
@@ -55,7 +56,7 @@ function rennplanPanel(g) {
     });
     S.slice(1).forEach((x) => svg.append(s('line', { class: 'rpb', x1: X(x.von), x2: X(x.von), y1: m.t - 4, y2: hgt - m.b })));
     const top = H.reduce((mm, p) => (p[1] > mm[1] ? p : mm), H[0]);
-    svg.append(s('circle', { cx: X(top[0]), cy: Y(top[1]), r: 4.5, fill: 'var(--bahn)', stroke: '#fff', 'stroke-width': 2 }), s('text', { class: 'rpt', x: X(top[0]) - 9, y: Y(top[1]) + 4, 'text-anchor': 'end', text: Math.round(top[1]) + ' m' }));
+    svg.append(s('circle', { cx: X(top[0]), cy: Y(top[1]), r: 4.5, fill: 'var(--bahn)', stroke: 'var(--surface)', 'stroke-width': 2 }), s('text', { class: 'rpt', x: X(top[0]) - 9, y: Y(top[1]) + 4, 'text-anchor': 'end', text: Math.round(top[1]) + ' m' }));
     S.map((x, i) => ({ x, i, wd: X(x.bis) - X(x.von) })).sort((a, b) => b.wd - a.wd).forEach(({ x, i, wd }) => {
       const cx = (X(x.von) + X(x.bis)) / 2, ww = Math.max(28, wd);
       svg.append(s('rect', { class: 'hit', x: cx - ww / 2, y: 0, width: ww, height: hgt - m.b, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': x.name + ', ' + pace(x.pace_s) + ' pro Kilometer', onclick: () => pick(i), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(i); } } }));
@@ -89,38 +90,36 @@ export function renderZiel(R) {
     return;
   }
   const pred = predict(R, g.distanz_km), wl = weeksLeft(g), v = verdict(pred, g, wl);
-  const gap = pred ? (pred.t - g.zielzeit_s) / g.distanz_km : null;
-  const hero = h('section', { class: 'hero' });
-  hero.append(h('div', { class: 'hero-top' }, h('div', null, h('p', { class: 'hint', text: 'Schätzung heute' }), h('div', { class: 'hero-km', text: pred ? dur(pred.t) : '–' })), h('p', { class: 'hero-of' }, tag(v.txt, v.cls), h('br'), 'Ziel ', h('b', { text: dur(g.zielzeit_s) }))));
+  const tage = Math.round((+parse(g.datum) - +parse(todayIso())) / DAY), gap = pred ? (pred.t - g.zielzeit_s) / g.distanz_km : null;
+  const hero = h('section', { class: 'panel zhero' });
+  hero.append(h('div', { class: 'hero-top' }, h('div', null, h('p', { class: 'hint', text: 'Schätzung heute' }), h('div', { class: 'gross', text: pred ? dur(pred.t) : '–' })), h('p', { class: 'hero-of' }, tag(v.txt, v.cls), h('br'), 'Ziel ', h('b', { text: dur(g.zielzeit_s) }))));
   const p0 = firstPred(R, g.distanz_km);
-  if (pred && p0 && p0.t > g.zielzeit_s) hero.append(goalBar(p0, pred, g, false));
+  if (pred && p0 && p0.t > g.zielzeit_s) hero.append(goalBar(p0, pred, g));
   hero.append(h('dl', { class: 'kv k3' },
     h('div', null, h('dt', { text: 'Lücke' }), h('dd', null, gap == null ? '–' : String(Math.max(0, Math.round(gap))), h('small', { text: 's/km' }))),
-    h('div', null, h('dt', { text: 'Noch' }), h('dd', null, String(wl), h('small', { text: wl === 1 ? 'Woche' : 'Wochen' }))),
+    h('div', null, h('dt', { text: 'Noch' }), tage < 0 ? h('dd', { text: '–' }) : tage < 14 ? h('dd', null, String(tage), h('small', { text: tage === 1 ? 'Tag' : 'Tage' })) : h('dd', null, String(wl), h('small', { text: 'Wochen' }))),
     h('div', null, h('dt', { text: 'Zieltempo' }), h('dd', null, pace(g.zielzeit_s / g.distanz_km), h('small', { text: '/km' })))));
   if (pred) hero.append(h('p', { class: 'hint', text: 'Spanne ' + dur(pred.lo) + ' bis ' + dur(pred.hi) + '. Grundlage: ' + pred.est.map((e) => e.src).join('; ') + '.' + (v.pw ? ' Nötig sind etwa ' + de(v.pw, 2) + ' % Verbesserung pro Woche.' : '') }));
-  hero.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn ghost', type: 'button', onclick: () => openGoal(g) }, 'Wettkampf bearbeiten')));
-  root.append(hero);
+  hero.append(h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => openGoal(g) }, 'Wettkampf bearbeiten')));
   const rp = g.rennplan && g.rennplan.length ? rennplanPanel(g) : null;
-  if (rp) root.append(rp.el);
 
+  const links = h('div', { class: 'stapel' }, hero, rp ? rp.el : null), rechts = h('div', { class: 'stapel' }); root.append(h('div', { class: 'zweier' }, links, rechts));
   const p1 = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Wie sich die Schätzung entwickelt' })));
-  const c1 = h('div', { class: 'chart' }); const r1 = h('p', { class: 'readout', 'aria-live': 'polite' }); p1.append(c1, r1); root.append(p1);
-  const p2 = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Reicht der Umfang bis zum Termin?' })));
+  const c1 = h('div', { class: 'chart' }); const r1 = h('p', { class: 'readout', 'aria-live': 'polite' }); p1.append(c1, r1); rechts.append(p1);
+  const p2 = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Umfang bis zum Termin' })));
   const t2 = h('p', { class: 'hint', style: 'margin-bottom:10px' }); const c2 = h('div', { class: 'chart' }); const r2 = h('p', { class: 'readout', 'aria-live': 'polite' });
-  p2.append(t2, c2, r2); root.append(p2);
-  root.append(methodBox());
+  p2.append(t2, c2, r2); rechts.append(p2, methodBox());
   $('#v-ziel').replaceChildren(root);
   if (rp) rp.draw();
   chartPrognose(c1, r1, R, g);
   chartPfad(c2, t2, r2, R, g, wl);
 }
 function methodBox() {
-  return h('details', { class: 'panel' }, h('summary', { style: 'font-weight:700;cursor:pointer;min-height:28px' }, 'Wie die Schätzung entsteht'),
+  return h('details', { class: 'panel' }, h('summary', { text: 'Wie die Schätzung entsteht' }),
     h('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:10px;font-size:15px;color:var(--ink-2)' },
       h('p', { text: 'Zwei Quellen fließen ein: Wettkämpfe der letzten 120 Tage, hochgerechnet mit der Riegel-Formel (Zeit × (Zieldistanz / Distanz) hoch 1,06), und das schnellste Kernteil-Tempo einer Schwellen-, Tempo- oder Progressionseinheit der letzten sechs Wochen, gelesen als Tempo für etwa eine Stunde. Liegen beide vor, zählt der Mittelwert.' }),
       h('p', { text: 'Die Einschätzung teilt die nötige Verbesserung durch die verbleibenden Wochen: bis 0,25 % pro Woche auf Kurs, bis 0,5 % ambitioniert, darüber sehr ambitioniert. Am meisten verbessert ein echter Testlauf über 5 oder 10 km die Schätzung.' }),
-      h('p', { text: 'Der Umfangs-Richtwert hängt von Distanz und Zieltempo ab. Der Pfad steigert höchstens 10 % pro Woche, plant nach drei Aufbauwochen eine leichtere Woche und endet mit zwei Wochen Taper.' })));
+      h('p', { text: 'Der Umfang folgt dem Fahrplan: in der Spitze 40 bis 45 km pro Woche für den Halbmarathon. Geplante Wochen kommen aus dem Kalender. Für die Wochen danach zeigt die App einen möglichen Weg dorthin mit einer leichteren Woche nach je drei Aufbauwochen und zwei Wochen Taper (40 bis 55 % weniger). Als Bremse gilt nicht „+10 % pro Woche“, das ist nicht belegt, sondern: kein einzelner Lauf mehr als 10 % länger als der längste der letzten 30 Tage.' })));
 }
 function chartPrognose(host, ro, R, g) {
   const t = todayIso(), P = [];
@@ -137,47 +136,49 @@ function chartPrognose(host, ro, R, g) {
   const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Verlauf der Zeitschätzung bis zum Wettkampf' });
   for (let v = lo; v <= hi; v += stp) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: dur(v).replace(/:00$/, '') }));
   for (let d = P[0].d.slice(0, 7) + '-01'; +parse(d) <= tB; d = iso(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)))) if (+parse(d) >= tA) svg.append(s('text', { x: x(d), y: hgt - 6, 'text-anchor': 'middle', text: MON[parse(d).getUTCMonth()] }));
-  svg.append(s('line', { x1: m.l, x2: w - m.r, y1: y(g.zielzeit_s), y2: y(g.zielzeit_s), stroke: 'var(--dusk)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
-  svg.append(s('circle', { cx: x(g.datum), cy: y(g.zielzeit_s), r: 6, fill: 'var(--dusk)' }), s('text', { x: x(g.datum) + 10, y: y(g.zielzeit_s) + 4, style: 'fill:var(--dusk);font-weight:700', text: 'Ziel' }));
+  svg.append(s('line', { x1: m.l, x2: w - m.r, y1: y(g.zielzeit_s), y2: y(g.zielzeit_s), stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+  svg.append(s('circle', { cx: x(g.datum), cy: y(g.zielzeit_s), r: 6, fill: 'var(--ink)' }), s('text', { x: x(g.datum) + 10, y: y(g.zielzeit_s) + 4, style: 'fill:var(--ink);font-weight:700', text: 'Ziel' }));
   if (P.length > 1) svg.append(s('path', { d: P.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.hi).toFixed(1)).join(' ') + ' ' + P.slice().reverse().map((p) => 'L' + x(p.d).toFixed(1) + ' ' + y(p.lo).toFixed(1)).join(' ') + 'Z', fill: 'var(--bahn-soft)' }));
   if (P.length > 1) { const pa = s('path', { d: P.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.t).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--bahn)', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); svg.append(pa); drawLine(pa); }
   const show = (p) => ro.replaceChildren(h('b', { text: 'Stand ' + dShort(p.d) + ': ' + dur(p.t) }), ' (Spanne ' + dur(p.lo) + ' bis ' + dur(p.hi) + '). Grundlage: ' + p.est.map((e) => e.src).join('; ') + '.');
-  P.forEach((p, i) => { const last = i === P.length - 1; svg.append(s('circle', { cx: x(p.d), cy: y(p.t), r: last ? 6 : 3.5, fill: 'var(--bahn)', stroke: '#fff', 'stroke-width': 2 })); svg.append(s('circle', { class: 'hit', cx: x(p.d), cy: y(p.t), r: 14, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': 'Stand ' + dShort(p.d) + ': ' + dur(p.t), onclick: () => show(p), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(p); } } })); });
+  P.forEach((p, i) => { const last = i === P.length - 1; svg.append(s('circle', { cx: x(p.d), cy: y(p.t), r: last ? 6 : 3.5, fill: 'var(--bahn)', stroke: 'var(--surface)', 'stroke-width': 2 })); svg.append(s('circle', { class: 'hit', cx: x(p.d), cy: y(p.t), r: 14, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': 'Stand ' + dShort(p.d) + ': ' + dur(p.t), onclick: () => show(p), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(p); } } })); });
   host.replaceChildren(svg);
   show(P[P.length - 1]);
 }
 function chartPfad(host, txt, ro, R, g, wl) {
   const t = todayIso(), end = monday(g.datum);
   const W = R.length ? weeks(R, [addDays(monday(t), -7 * 8), monday(R[0].datum)].sort().pop(), t) : [];
-  const full = W.slice(-5, -1), cur4 = full.reduce((a, w) => a + w.km, 0) / Math.max(1, full.length);
-  const lastFull = full.length ? full[full.length - 1].km : 0, base = Math.max(cur4, lastFull), peak = peakKm(g);
-  const steps = base > 0 ? Math.max(0, Math.ceil(Math.log(peak / base) / Math.log(1.1))) : null;
-  const need = steps == null ? null : steps + Math.floor(steps / 3), avail = wl - 2;
-  txt.textContent = 'Für ' + dur(g.zielzeit_s) + ' ist ein Spitzenumfang um ' + peak + ' km pro Woche ein vernünftiger Richtwert. Deine letzte volle Woche hatte ' + de(lastFull, 1) + ' km, der Vier-Wochen-Schnitt liegt bei ' + de(cur4, 1) + ' km. ' + (need == null ? '' : need <= avail ? 'Mit höchstens +10 % pro Woche und Entlastungswochen erreichst du ihn in etwa ' + need + ' Wochen, also vor dem Taper.' : 'Mit höchstens +10 % pro Woche bräuchtest du etwa ' + need + ' Wochen, es bleiben aber nur ' + Math.max(0, avail) + '.');
+  const full = W.slice(-5, -1), cur4 = full.reduce((a, w) => a + w.km, 0) / Math.max(1, full.length), [von, peak] = spitze(g);
+  const L = laeufeNachTag(R), T = ueblich(R), geplant = (mo) => wochenBild(mo, L, T, t).kmSoll;
   if (!W.length || end <= monday(t)) { host.replaceChildren(h('p', { class: 'empty', text: !W.length ? 'Noch keine Läufe.' : 'Der Wettkampf liegt in dieser Woche oder ist vorbei.' })); ro.hidden = true; return; }
   ro.hidden = false;
-  const path = []; let level = base, built = 0;
-  for (let wk = addDays(monday(t), 7); wk <= end; wk = addDays(wk, 7)) {
-    const left = Math.round((+parse(end) - +parse(wk)) / (7 * DAY)); let km;
-    if (left <= 1) km = peak * (left === 1 ? 0.7 : 0.5);
-    else { built++; if (built % 4 === 0) km = level * 0.8; else { level = Math.min(peak, level * 1.1); km = level; } }
-    path.push({ woche: wk, km: Math.round(km * 10) / 10, plan: true });
-  }
+  // Aufbau bis zwei Wochen vor dem Rennen: geplante Wochen zählen, danach gleichmäßig bis in den Zielbereich
+  const path = [], ziel = (von + peak) / 2, bau = []; for (let wk = addDays(monday(t), 7); wk <= end; wk = addDays(wk, 7)) bau.push(wk);
+  let level = Math.max(cur4, full.length ? full[full.length - 1].km : 0), k = 0;
+  bau.forEach((wk) => {
+    const left = Math.round((+parse(end) - +parse(wk)) / (7 * DAY)), plan = geplant(wk); let km;
+    if (plan) { km = plan; if (left > 1) level = Math.max(level, plan); }
+    else if (left <= 1) km = ziel * (left === 1 ? 0.6 : 0.45);
+    else { k++; const rest = Math.max(1, Math.ceil((left - 1) * 0.6)); if (k % 4 === 0) km = level * 0.8; else { level = level < ziel ? Math.min(ziel, level + Math.min(4, Math.max(1.5, (ziel - level) / rest))) : level; km = level; } }
+    path.push({ woche: wk, km: Math.round(km * 10) / 10, plan: true, fest: !!plan });
+  });
+  const erreicht = path.find((x) => x.km >= von - 0.5), fertig = Math.max(...full.map((x) => x.km)) >= von;
+  txt.textContent = 'Fahrplan: ' + von + ' bis ' + peak + ' km pro Woche in der Spitze. Der Schnitt der letzten vier vollen Wochen liegt bei ' + de(cur4, 1) + ' km. ' + (fertig ? 'Der Bereich ist schon erreicht.' : erreicht ? 'Auf diesem Weg erreichst du ihn in der Woche ab ' + dShort(erreicht.woche) + '.' : 'Bis zum Taper wird das knapp. Eine sichere Steigerung geht vor.');
   const all = W.concat(path);
-  const w = measure(host), hgt = 200, m = { t: 14, r: 44, b: 26, l: 28 };
+  const w = measure(host), hgt = 200, m = { t: 14, r: 8, b: 26, l: 28 };
   const step = (w - m.l - m.r) / all.length, bw = Math.max(3, Math.min(16, step * 0.6));
   const top = Math.ceil(Math.max(peak, ...all.map((p) => p.km)) * 1.1 / 10) * 10;
   const y = (v) => hgt - m.b - v / top * (hgt - m.t - m.b);
   const x = (i) => m.l + step * i + (step - bw) / 2;
   const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Bisheriger Wochenumfang und möglicher Aufbaupfad bis zum Wettkampf' });
   for (let v = 0; v <= top; v += top > 50 ? 20 : 10) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: v }));
-  svg.append(s('line', { x1: m.l, x2: w - m.r, y1: y(peak), y2: y(peak), stroke: 'var(--dusk)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }), s('text', { x: w - m.r + 6, y: y(peak) + 4, style: 'fill:var(--dusk);font-weight:700', text: peak + ' km' }));
-  all.forEach((p, i) => svg.append(s('rect', { x: x(i), y: y(p.km), width: bw, height: Math.max(0, y(0) - y(p.km)), rx: Math.min(4, bw / 2.5), fill: p.plan ? 'var(--bahn-soft)' : 'var(--bahn-fill)', stroke: p.plan ? 'var(--bahn-fill)' : null, 'stroke-width': p.plan ? 1 : null, 'stroke-dasharray': p.plan ? '3 2' : null })));
+  svg.append(s('rect', { x: m.l, width: w - m.l - m.r, y: y(peak), height: y(von) - y(peak), fill: 'var(--sunk)' }));
+  all.forEach((p, i) => svg.append(s('rect', { x: x(i), y: y(p.km), width: bw, height: Math.max(0, y(0) - y(p.km)), rx: Math.min(4, bw / 2.5), fill: p.plan ? 'var(--surface)' : 'var(--ink-2)', stroke: p.plan ? 'var(--rand)' : null, 'stroke-width': p.plan ? 1.3 : null, 'stroke-dasharray': p.plan && !p.fest ? '3 2' : null })));
   let lastM = -1; all.forEach((p, i) => { const mo = parse(p.woche).getUTCMonth(); if (mo !== lastM) { lastM = mo; svg.append(s('text', { x: x(i) + bw / 2, y: hgt - 6, 'text-anchor': 'start', text: MON[mo] })); } });
-  const show = (i) => { const p = all[i]; ro.replaceChildren(h('b', { text: 'Woche ab ' + dShort(p.woche) + ': ' + de(p.km, 1) + ' km' }), p.plan ? ' als möglicher Pfad, kein Plan.' : ' gelaufen.'); };
-  all.forEach((p, i) => svg.append(s('rect', { class: 'hit', x: m.l + step * i, y: m.t, width: step, height: hgt - m.t - m.b, fill: 'transparent', onclick: () => show(i) })));
+  const show = (i) => { const p = all[i]; ro.replaceChildren(h('b', { text: 'Woche ab ' + dShort(p.woche) + ': ' + de(p.km, 1) + ' km' }), p.fest ? ' nach Plan im Kalender.' : p.plan ? ' als möglicher Weg, kein Plan.' : ' gelaufen.'); };
+  all.forEach((p, i) => svg.append(s('rect', { class: 'hit', x: m.l + step * i, y: m.t, width: step, height: hgt - m.t - m.b, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': 'Woche ab ' + dShort(p.woche) + ', ' + de(p.km, 1) + ' Kilometer', onclick: () => show(i), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(i); } } })));
   host.replaceChildren(svg);
-  host.append(h('div', { class: 'legend' }, h('span', null, h('i', { class: 'dot', style: 'background:var(--bahn-fill);border-radius:3px' }), 'gelaufen'), h('span', null, h('i', { class: 'dot', style: 'background:var(--bahn-soft);border:1px dashed var(--bahn-fill);border-radius:3px' }), 'möglicher Pfad'), h('span', null, h('i', { class: 'dot', style: 'background:var(--dusk);height:2px;border-radius:0' }), 'Richtwert')));
+  host.append(h('div', { class: 'legend' }, h('span', null, h('i', { class: 'mu', style: 'background:var(--ink-2);border-color:transparent' }), 'gelaufen'), h('span', null, h('i', { class: 'mu', style: 'background:var(--surface);border-color:var(--rand)' }), 'geplant'), h('span', null, h('i', { class: 'mu gep' }), 'möglicher Weg'), h('span', null, h('i', { class: 'mu', style: 'border-color:transparent' }), 'Zielbereich')));
   show(W.length - 1);
 }
 

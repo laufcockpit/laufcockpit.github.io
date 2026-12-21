@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Datum, Zahlen lesen und schreiben. Keine Abhängigkeiten. */
-export const APP_VERSION = '17 (22.12.2026)';
+export const APP_VERSION = '18 (22.12.2026)';
 export const DAY = 864e5;
 export const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 export const MONL = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -7,8 +7,9 @@ export const WTAG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 
 export const TAGE = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'];
 export const TAGN = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 export const FERSE = ['ruhig', 'spürbar', 'deutlich', 'Schmerz'];
+export const ORTE = ['Vorfuß', 'Wade', 'Knie'];   // Beschwerden neben der Ferse, dazu freie Angabe
 export const FTAG = ['ok', 'warn', 'bad', 'bad'];
-export const ETAG = { gut: 'ok', normal: 'dusk', schwer: 'warn', kraftlos: 'bad' };
+export const ETAG = { gut: 'ok', normal: '', schwer: 'warn', kraftlos: 'bad' };
 export const TYPS = ['Locker', 'Long', 'Qualität'];
 export const TYPN = { Locker: 'Locker', Long: 'Long Run', Qualität: 'Qualität', Wettkampf: 'Wettkampf' };
 export const TYPC = { Locker: 'var(--apricot)', Long: 'var(--bahn-fill)', Qualität: 'var(--dusk-fill)' };

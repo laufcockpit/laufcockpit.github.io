@@ -145,7 +145,7 @@ def spalte_wechselt_die_breite(br):   # Eingaben überstehen den Wechsel zwische
 @test
 def eingaben_neben_der_spalte(br):   # Detailspalte sperrt den Bereich nicht: jeder andere Bogen fragt erst nach
     a = App(br, leer(plan={MO: WO}, laeufe={'x': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 5, 'dauer_s': 1800}}, ziele={'z': {'name': 'T', 'datum': '2031-05-04', 'distanz_km': 10, 'zielzeit_s': 3000}})); p = a.p; p.set_viewport_size({'width': 1400, 'height': 900}); a.ruhe()
-    for bereich, knopf in (('kalender', '.kt >> nth=8'), ('kalender', '.ksb >> nth=3'), ('ziel', 'text=Wettkampf bearbeiten'), ('koerper', 'text=/Ernährung (bearbeiten|einrichten)/ >> nth=0'), ('analyse', '.view.on button.row >> nth=0'), ('ziel', '#nav-daten')):
+    for bereich, knopf in (('kalender', '.kt >> nth=8'), ('kalender', '.ksb >> nth=3'), ('ziel', 'text=Wettkampf bearbeiten'), ('koerper', 'text=/Ernährung (bearbeiten|einrichten)/ >> nth=0'), ('analyse', '.view.on .ltab tbody tr >> nth=0'), ('ziel', '#nav-daten')):
         p.click(f'[data-go={bereich}]'); a.ruhe()
         if bereich == 'analyse': p.click('.seg >> text=Läufe')
         if p.locator('.view.on .laufneu').count(): p.click('.view.on .laufneu')

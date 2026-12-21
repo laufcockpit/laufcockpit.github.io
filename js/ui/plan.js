@@ -1,12 +1,19 @@
 /* Wochenplan bearbeiten. */
-import { addDays, DAY, dShort, monday, parse, TAGE, todayIso, WTAG } from '../datum.js';
+import { addDays, DAY, dShort, isoWeek, MON, monday, parse, TAGE, todayIso, WTAG } from '../datum.js';
 import { dayEq, setzeTag, textAm, wochenplan } from '../modell.js';
 import { save } from '../store.js';
 import { ask, basis, closeSheet, isDirty, openSheet, setBasis, statt, wahlEl } from './bogen.js';
 import { $, $$, h, toast } from './dom.js';
-import { weekNav } from './heute.js';
 import { neuZeichnen } from './rahmen.js';
 
+function weekLabel(off, mo) { return off === 0 ? 'Diese Woche' : off === 1 ? 'Nächste Woche' : off === -1 ? 'Letzte Woche' : 'Woche ' + isoWeek(mo); }
+function weekRange(mo) { const a = parse(mo), e = parse(addDays(mo, 6)); return a.getUTCDate() + '.' + (a.getUTCMonth() !== e.getUTCMonth() ? ' ' + MON[a.getUTCMonth()] : '') + ' bis ' + e.getUTCDate() + '. ' + MON[e.getUTCMonth()]; }
+function weekNav(off, mo, onPrev, onNext, canPrev, canNext, onToday) {
+  return h('div', { class: 'weeknav' },
+    h('button', { class: 'arrow', type: 'button', 'aria-label': 'Vorherige Woche', disabled: !canPrev, onclick: onPrev }, h('span', { 'aria-hidden': 'true', text: '‹' })),
+    h('div', { class: 'wl', 'aria-live': 'polite' }, h('b', { text: weekLabel(off, mo) }), h('span', { text: weekRange(mo) }), off !== 0 && onToday ? h('button', { class: 'link', type: 'button', onclick: onToday }, 'Zur aktuellen Woche') : null),
+    h('button', { class: 'arrow', type: 'button', 'aria-label': 'Nächste Woche', disabled: !canNext, onclick: onNext }, h('span', { 'aria-hidden': 'true', text: '›' })));
+}
 let planWeek = null, planStand = {}, planWahl = {};   // planStand: Tage beim Öffnen; planWahl: Entscheidung bei Konflikten
 const growTa = (el) => { el.style.height = 'auto'; el.style.height = Math.max(64, el.scrollHeight + 3) + 'px'; };
 export function openPlan(mo) { statt(() => { planWeek = mo; fillPlan(); openSheet($('#s-plan')); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); }); }
