@@ -57,18 +57,49 @@ const pace = (sec) => { if (sec == null || !isFinite(sec)) return '–'; sec = M
 const dur = (sec) => { if (sec == null || !isFinite(sec)) return '–'; sec = Math.round(sec); const hh = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60; return hh ? hh + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0') : m + ':' + String(x).padStart(2, '0'); };
 const durShort = (sec) => { if (!sec) return '–'; const m = Math.round(sec / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
 const num = (v) => { if (v === '' || v == null) return null; const n = +String(v).replace(',', '.'); return isFinite(n) ? n : NaN; };
-const parseDur = (t) => { t = String(t || '').trim().replace(',', '.'); if (!t) return null; if (/^\d+(\.\d+)?$/.test(t)) return Math.round(+t * 60); const p = t.split(/[:.]/).map(Number); if (p.some((x) => !isFinite(x))) return NaN; if (p.length === 2) return p[0] * 60 + p[1]; if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2]; return NaN; };
-const parsePace = (t) => { t = String(t || '').trim(); if (!t) return null; const p = t.split(/[:.]/).map(Number); if (p.length !== 2 || p.some((x) => !isFinite(x))) return NaN; return p[0] * 60 + p[1]; };
+// Gültiges Kalenderdatum (auch „2026-13-45“ und der 30. Februar fallen durch)
+const isDate = (x) => { if (typeof x !== 'string' || !/^(19|20|21)\d{2}-\d{2}-\d{2}$/.test(x)) return false; const d = parse(x); return !isNaN(+d) && iso(d) === x; };
+const PACE_MIN = 110, PACE_MAX = 1800, DAUER_MAX = 48 * 3600;   // Grenzen fürs Prüfen in s/km bzw. s: weit genug für Sprint und Wandern
+// Dauer lesen. „1:35“ kann 1 h 35 min oder 1 min 35 s heißen: Mit Distanz entscheidet, welche Lesart ein mögliches Tempo ergibt.
+// Ergebnis: Sekunden, null (leer) oder NaN (nicht lesbar bzw. unmöglich)
+function parseDur(t, km) {
+  t = String(t || '').trim(); if (!t) return null;
+  const ok = (x) => x > 0 && x <= DAUER_MAX && (km ? x / km >= PACE_MIN && x / km <= PACE_MAX : x >= 300);
+  if (/^\d+(,\d+|\.\d)?$/.test(t)) { const x = Math.round(+t.replace(',', '.') * 60); return ok(x) ? x : NaN; }
+  const p = t.split(/[:.]/); if (p.length < 2 || p.length > 3 || p.some((x) => !/^\d{1,3}$/.test(x))) return NaN;
+  const n = p.map(Number); if (n.slice(1).some((x) => x > 59)) return NaN;
+  if (n.length === 3) { const x = n[0] * 3600 + n[1] * 60 + n[2]; return x > 0 && x <= DAUER_MAX && (!km || ok(x)) ? x : NaN; }
+  const x = [n[0] * 60 + n[1], n[0] * 3600 + n[1] * 60].filter(ok);
+  return x.length && (km || x[0] === n[0] * 60 + n[1]) ? x[0] : NaN;
+}
+const parsePace = (t) => { t = String(t || '').trim(); if (!t) return null; const m = t.match(/^(\d{1,2})[:.](\d{2})$/); if (!m || +m[2] > 59) return NaN; const x = +m[1] * 60 + +m[2]; return x >= PACE_MIN && x <= PACE_MAX ? x : NaN; };
 const wordRuns = (n) => (n === 0 ? 'keinem Lauf' : n === 1 ? 'einem Lauf' : n + ' Läufen');
 const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 
 // ============ Speicher ============
 const KEY = 'laufcockpit.v1';
-const APP_VERSION = '14 (20.12.2026)';
+const APP_VERSION = '15 (21.12.2026)';
 const store = { laeufe: {}, ziele: {}, plan: {}, einst: {} };
+let rest = {};         // unbekannte Bereiche im Speicher (z. B. aus einer neueren Version) unverändert mitführen
+let gesperrt = null;   // gesetzt, wenn der Speicher unlesbar ist: Dann wird nichts geschrieben und nichts abgeglichen
+const DEFEKT_KEY = 'laufcockpit.v1.defekt';
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const clone = (x) => JSON.parse(JSON.stringify(x));
 function load() {
-  try { const raw = localStorage.getItem(KEY); if (raw) { const d = JSON.parse(raw); store.laeufe = d.laeufe || {}; store.ziele = d.ziele || {}; store.plan = d.plan || {}; store.einst = d.einst || {}; } }
-  catch (e) { toast('Gespeicherte Daten ließen sich nicht lesen.'); }
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    if (raw == null) { gesperrt = null; return 'leer'; }
+    const d = JSON.parse(raw), teile = ['laeufe', 'ziele', 'plan', 'einst'];
+    if (!isObj(d) || teile.some((k) => d[k] != null && !isObj(d[k]))) throw new Error('Aufbau unbekannt');
+    teile.forEach((k) => { store[k] = d[k] || {}; });
+    rest = {}; Object.keys(d).forEach((k) => { if (k !== 'v' && !teile.includes(k)) rest[k] = d[k]; });
+    gesperrt = null; return 'ok';
+  } catch (e) {
+    gesperrt = { raw };
+    if (raw) try { localStorage.setItem(DEFEKT_KEY, raw); } catch (e2) {}
+    return 'defekt';
+  }
 }
 const META_KEY = 'laufcockpit.sync.meta', CFG_KEY = 'laufcockpit.sync.cfg';
 let meta = { h: {}, ts: {}, dead: {} };   // pro Eintrag: Hash, Änderungszeit, Löschzeit (für den Geräte-Abgleich)
@@ -91,10 +122,12 @@ function stampChanges() {
   Object.keys(meta.h).forEach((k) => { if (!(k in K)) { delete meta.h[k]; delete meta.ts[k]; meta.dead[k] = now; } });
 }
 function persist() {
-  localStorage.setItem(KEY, JSON.stringify({ v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst }));
+  if (gesperrt) throw new Error('gesperrt');
+  localStorage.setItem(KEY, JSON.stringify({ ...rest, v: 1, laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst }));
   localStorage.setItem(META_KEY, JSON.stringify(meta));
 }
 function save() {
+  if (gesperrt) { toast('Nicht gespeichert: Der Speicher ist gerade nicht lesbar.'); return false; }
   stampChanges();
   try { persist(); if (cfg) syncSoon(2500); return true; }
   catch (e) { toast('Speichern fehlgeschlagen: Der Speicher des Browsers ist voll.'); return false; }
@@ -113,12 +146,27 @@ function runs() {
   return Object.entries(store.laeufe).map(([id, r]) => {
     const km = r.km == null ? null : +r.km, sec = r.dauer_s == null ? null : +r.dauer_s;
     return { ...r, id, km, dauer_s: sec, pace_s: km && sec ? sec / km : null };
-  }).filter((r) => r.datum).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.id < b.id ? -1 : 1));
+  }).filter((r) => isDate(r.datum)).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.id < b.id ? -1 : 1));
 }
-const goals = () => Object.entries(store.ziele).map(([id, z]) => ({ ...z, id })).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+const goals = () => Object.entries(store.ziele).map(([id, z]) => ({ ...z, id })).filter((z) => isDate(z.datum)).sort((a, b) => (a.datum < b.datum ? -1 : 1));
 const planFor = (mo) => (store.plan[mo] && store.plan[mo].tage) || {};
 const planDetails = (mo) => (store.plan[mo] && store.plan[mo].details) || {};
 const planKurz = (mo) => (store.plan[mo] && store.plan[mo].kurz) || {};
+// Ein Plantag = Titel (t), Bahn-Text (z) und Details (d). plan[Montag].eigen merkt sich Tage, die in der App von Hand geändert wurden.
+const planDay = (w, k) => { const g = (f) => (w && w[f] && typeof w[f][k] === 'string' ? w[f][k] : ''); return { t: g('tage'), z: g('kurz'), d: g('details') }; };
+const dayEq = (a, b) => a.t === b.t && a.z === b.z && a.d === b.d;
+const dayEmpty = (a) => !a.t && !a.z && !a.d;
+const planEigen = (w, k) => !!(w && w.eigen && w.eigen[k]);
+function setPlanDay(w, k, v, eigen) {
+  [['tage', v.t], ['kurz', v.z], ['details', v.d], ['eigen', eigen ? 1 : 0]].forEach(([f, x]) => { if (x) { if (!w[f]) w[f] = {}; w[f][k] = x; } else if (w[f]) delete w[f][k]; });
+}
+// Woche ablegen: leere Teile weglassen, unbekannte Felder behalten, ganz leere Woche entfernen
+function putWeek(mo, w) {
+  ['tage', 'kurz', 'details', 'eigen'].forEach((f) => { if (w[f] && !Object.keys(w[f]).length) delete w[f]; });
+  if (!Object.keys(w).length) { delete store.plan[mo]; return; }
+  if (!w.tage) w.tage = {};
+  store.plan[mo] = w;
+}
 // Kurzform für die Wochenbahn: „Wort“ oder „Wort 59′“ (nach dem ersten Leerzeichen die zweite Zeile). Fallback aus dem Tagestext.
 const kurzAuto = (p) => { p = (p || '').trim(); if (!p) return ''; if (/^(ruhe|ruhetag|frei|pause)\b/i.test(p)) return 'Frei'; if (/^(gym|krafttraining)\b/i.test(p)) return 'Gym'; return p.split(/[\s:,–-]+/)[0].slice(0, 7); };
 const KURZ_GYM = /^(gym|beine?|push|pull|kraft|rumpf|core|oberk)/i, KURZ_REST = /^(frei|ruhe|ruhetag|pause)/i;
@@ -132,6 +180,7 @@ const gymKey = (l) => String(l).trim().toLowerCase();
 const gymEnts = (mo, i) => { const tk = TAGE[i], p = planFor(mo)[tk] || ''; return kurzParse(planKurz(mo)[tk] || kurzAuto(p)).filter((e) => e.kind === 'gym'); };
 const gymTicked = (mo, i, e) => ((store.einst['gym-' + mo] || {})[TAGE[i]] || []).includes(gymKey(e.label));
 function gymToggle(mo, i, e) {
+  if (checkDay()) { toast('Ein neuer Tag hat begonnen, die Anzeige ist aktualisiert.'); return; }
   const id = 'gym-' + mo, o = JSON.parse(JSON.stringify(store.einst[id] || {})), tk = TAGE[i], k = gymKey(e.label), a = o[tk] || [], j = a.indexOf(k);
   if (j >= 0) a.splice(j, 1); else a.push(k);
   if (a.length) o[tk] = a; else delete o[tk];
@@ -216,8 +265,10 @@ $$('.nav [data-go]').forEach((b) => b.addEventListener('click', () => go(b.datas
 $('#fab').addEventListener('click', () => openRun(null));
 
 function render() {
-  const R = runs();
   const v = R_.view;
+  $('#fab').hidden = !!gesperrt;
+  if (gesperrt) { renderGesperrt(v); return; }
+  const R = runs();
   try {
     if (v === 'heute') renderHeute(R);
     else if (v === 'training') renderTraining(R);
@@ -226,6 +277,39 @@ function render() {
     else renderVerlauf(R);
   } catch (e) { console.error(e); $('#v-' + v).replaceChildren(h('div', { class: 'screen' }, h('p', { class: 'empty', text: 'Beim Anzeigen ist ein Fehler aufgetreten: ' + e.message }))); }
 }
+// Speicher unlesbar: nichts überschreiben, erst sichern lassen
+function renderGesperrt(v) {
+  const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Deine Daten lassen sich nicht lesen' })),
+    h('p', { text: gesperrt.raw ? 'Der Speicher auf diesem Gerät ist beschädigt. Die App hat nichts überschrieben und gleicht nichts ab, bis du entscheidest.' : 'Der Browser gibt den Speicher gerade nicht frei. Schließ die App und öffne sie noch einmal.' }));
+  if (gesperrt.raw) {
+    const neu = h('button', { class: 'btn danger', type: 'button', onclick: () => { if (!neu.dataset.armed) { neu.dataset.armed = '1'; neu.textContent = 'Wirklich neu beginnen?'; return; } neuBeginnen(); } }, 'Neu beginnen');
+    sec.append(h('p', { style: 'margin-top:10px', text: 'Sichere zuerst die Datei, sie lässt sich eventuell reparieren. ' + (cfg ? 'Beginnst du danach neu, holt der Geräte-Abgleich deine Daten zurück.' : 'Beginnst du danach neu, kannst du ein Backup laden.') }),
+      h('div', { class: 'btnrow', style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: () => saveFile(gesperrt.raw, 'laufcockpit-beschaedigt-' + todayIso() + '.json') }, 'Datei sichern'), neu));
+  }
+  $('#v-' + v).replaceChildren(h('div', { class: 'screen' }, topbar(v, 'Lauf-Cockpit', 'Daten geschützt'), sec));
+}
+function neuBeginnen() {
+  store.laeufe = {}; store.ziele = {}; store.plan = {}; store.einst = {}; rest = {};
+  meta = { h: {}, ts: {}, dead: {} };   // ohne Löschmarker: Der Abgleich holt Daten zurück, statt Löschungen zu verteilen
+  gesperrt = null; try { persist(); } catch (e) { toast('Speichern fehlgeschlagen.'); }
+  render(); if (cfg) runSync(true);
+}
+function saveFile(text, name) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+// Bleibt die App über Mitternacht offen, wandert die Anzeige mit. Eine von Hand gewählte Woche bleibt stehen.
+let dayShown = todayIso();
+function checkDay() {
+  const t = todayIso(); if (t === dayShown) return false;
+  if (R_.wk) R_.wk -= Math.round((+parse(monday(t)) - +parse(monday(dayShown))) / (7 * DAY));
+  dayShown = t;
+  if (openSheetEl) staleRender = true; else render();
+  return true;
+}
+setInterval(checkDay, 20000);
+window.addEventListener('focus', checkDay); window.addEventListener('pageshow', checkDay);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkDay(); });
 let rzT, lastW = window.innerWidth;
 window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - lastW) < 20) return; lastW = window.innerWidth; clearTimeout(rzT); rzT = setTimeout(render, 160); });
 
@@ -663,7 +747,7 @@ function openErn() {
   const q = p || ERN_DEF;
   chipsSet('alltag', ['1.3', '1.35', '1.45', '1.55'].includes(String(q.alltag)) ? String(q.alltag) : '1.35', fe);
   chipsSet('diaet', q.diaet ? '1' : '0', fe); chipsSet('defizit', String(q.defizit), fe); chipsSet('pause', q.pause_long ? '1' : '0', fe);
-  $('#e-diet').hidden = !q.diaet; $('#e-err').textContent = '';
+  $('#e-diet').hidden = !q.diaet; $('#e-err').textContent = ''; setBasis($('#s-ern'));
   openSheet($('#s-ern'));
 }
 $('[data-chips="diaet"]', fe).addEventListener('change', () => { $('#e-diet').hidden = chipsGet('diaet', fe) !== '1'; });
@@ -672,7 +756,7 @@ fe.addEventListener('submit', (e) => {
   const num = (id) => parseFloat(String($(id).value).trim().replace(',', '.'));
   const d = cleanErn({ groesse_cm: num('#e-gr'), gewicht_kg: num('#e-gw'), alter: num('#e-al'), alltag: +chipsGet('alltag', fe) || 1.35, diaet: chipsGet('diaet', fe) === '1', defizit: +chipsGet('defizit', fe) || 300, pause_long: chipsGet('pause', fe) !== '0' });
   if (!d) { err.textContent = 'Bitte Größe in cm, Gewicht in kg und Alter in Jahren eintragen.'; return; }
-  store.einst.ernaehrung = d;
+  store.einst.ernaehrung = { ...(store.einst.ernaehrung || {}), ...d };
   if (!save()) return;
   closeSheet($('#s-ern')); toast('Ernährung gespeichert'); render();
 });
@@ -902,28 +986,58 @@ function renderVerlauf(R) {
 }
 
 // ============ Sheets ============
-let openSheetEl = null;
+let openSheetEl = null, zurueck = false;   // zurueck: history.back() läuft schon, nicht doppelt auslösen
 function openSheet(d) {
   if (openSheetEl && openSheetEl !== d) closeSheet(openSheetEl, true, true);
   d.classList.remove('closing');
+  const war = d.open && openSheetEl === d;
   if (!d.open) d.showModal();
   openSheetEl = d;
-  history.pushState({ sheet: d.id }, '', location.hash);
+  if (!war) history.pushState({ sheet: d.id }, '', location.hash);
   const b = $('.sheet-b', d); if (b) b.scrollTop = 0;
 }
 function closeSheet(d, fromPop, instant) {
   if (!d || !d.open) return;
-  if (!fromPop && history.state && history.state.sheet === d.id) { history.back(); return; }
-  const done = () => { d.classList.remove('closing'); d.close(); if (openSheetEl === d) openSheetEl = null; if (staleRender && !openSheetEl) { staleRender = false; render(); } };
+  basis.delete(d);
+  if (!fromPop && history.state && history.state.sheet === d.id) { zurueck = true; history.back(); return; }
+  const done = () => { d.classList.remove('closing'); unask(d); if (openSheetEl === d) openSheetEl = null; d.close(); if (staleRender && !openSheetEl) { staleRender = false; render(); } };
   if (instant || !motion()) { done(); return; }
   d.classList.add('closing');
   setTimeout(done, 190);
 }
-window.addEventListener('popstate', () => { if (openSheetEl) closeSheet(openSheetEl, true); });
+// Ungespeicherte Eingaben: Stand beim Öffnen merken und vor dem Verwerfen fragen
+const basis = new Map();
+function formVals(root) { const o = {}; $$('input,textarea', root).forEach((e) => { if (e.id) o[e.id] = e.value; }); $$('[data-chips]', root).forEach((g) => { o['c:' + g.dataset.chips] = chipsGet(g.dataset.chips, root); }); return o; }
+const setBasis = (d) => basis.set(d, formVals(d));
+const isDirty = (d) => { if (!d || !basis.has(d)) return false; const a = basis.get(d), b = formVals(d); return Object.keys(b).some((k) => a[k] !== b[k]); };
+function unask(d) { const b = $('.ask', d); if (b) b.remove(); const f = $('.sheet-f', d); if (f) f.hidden = false; }
+// Nach einer Antwort erscheint die Fußleiste an derselben Stelle: Der zweite Klick eines Doppelklicks darf dort nichts auslösen
+let ruhBis = 0;
+document.addEventListener('click', (e) => { if (Date.now() < ruhBis && e.target.closest && e.target.closest('.sheet-f')) { e.preventDefault(); e.stopPropagation(); } }, true);
+function ask(d, text, acts) {
+  unask(d); const f = $('.sheet-f', d); f.hidden = true;
+  const bar = h('div', { class: 'ask', role: 'alertdialog', 'aria-label': text }, h('p', { text }), h('div', { class: 'btnrow' }, acts.map(([t, cls, fn]) => h('button', { class: 'btn ' + cls, type: 'button', onclick: () => { ruhBis = Date.now() + 500; unask(d); if (fn) fn(); } }, t))));
+  f.after(bar); $('button', bar).focus();
+}
+// Schließen mit Rückfrage; then läuft danach (z. B. ein anderer Dialog, der sich öffnen soll)
+function tryClose(d, then) {
+  if (!isDirty(d)) { closeSheet(d); if (then) setTimeout(then, 230); return; }
+  ask(d, 'Deine Änderungen sind noch nicht gespeichert.', [['Weiter bearbeiten', 'sec'], ['Verwerfen', 'danger', () => { closeSheet(d); if (then) setTimeout(then, 230); }]]);
+}
+window.addEventListener('popstate', () => {
+  zurueck = false;
+  const d = openSheetEl; if (!d) return;
+  if (isDirty(d)) { history.pushState({ sheet: d.id }, '', location.hash); tryClose(d); } else closeSheet(d, true);
+});
+window.addEventListener('beforeunload', (e) => { if (isDirty(openSheetEl)) e.preventDefault(); });
 $$('dialog.sheet').forEach((d) => {
-  d.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(d); });
-  d.addEventListener('click', (e) => { if (e.target === d) closeSheet(d); });
-  $$('[data-close]', d).forEach((b) => b.addEventListener('click', () => closeSheet(d)));
+  let unten = false;   // nur schließen, wenn der Klick auch außerhalb begonnen hat (nicht beim Markieren von Text)
+  d.addEventListener('cancel', (e) => { if (e.target !== d) return; e.preventDefault(); tryClose(d); });
+  // Der Browser darf beim zweiten Esc/Zurück ohne Rückfrage schließen: dann mit den Eingaben wieder öffnen
+  d.addEventListener('close', () => { if (openSheetEl !== d || d.open) return; if (isDirty(d)) { d.showModal(); tryClose(d); } else { openSheetEl = null; unask(d); if (!zurueck && history.state && history.state.sheet === d.id) { zurueck = true; history.back(); } if (staleRender) { staleRender = false; render(); } } });
+  d.addEventListener('pointerdown', (e) => { unten = e.target === d; });
+  d.addEventListener('click', (e) => { if (e.target === d && unten) tryClose(d); });
+  $$('[data-close]', d).forEach((b) => b.addEventListener('click', () => tryClose(d)));
 });
 
 // Chips
@@ -941,12 +1055,13 @@ $$('[data-chips]').forEach((grp) => {
 });
 
 // ---- Lauf ----
-let editRun = null;
+let editRun = null, runDs = null;   // runDs: Dauer beim Öffnen
+const freeRunId = (datum, belegt) => { let id = datum, n = 2; while (store.laeufe[id] || (belegt && belegt.has(id))) id = datum + '-' + n++; return id; };
 const fr = $('#f-run');
 function syncQ() { $('#r-q').hidden = chipsGet('typ', fr) !== 'Qualität'; }
 $('[data-chips="typ"]', fr).addEventListener('change', syncQ);
 function openRun(id) {
-  const r = id ? store.laeufe[id] : null; editRun = id || null;
+  const r = id ? store.laeufe[id] : null; editRun = id || null; runDs = r ? r.dauer_s : null;
   $('#s-run-t').textContent = r ? 'Lauf vom ' + dShort(r.datum) : 'Lauf eintragen';
   $('#r-datum').value = r ? r.datum : todayIso();
   chipsSet('typ', r ? r.typ : 'Locker', fr); chipsSet('ort', r ? r.ort || 'draußen' : 'draußen', fr);
@@ -959,31 +1074,50 @@ function openRun(id) {
   $('#dl-strecken').replaceChildren(...Array.from(new Set(Object.values(store.laeufe).map((x) => x.strecke).filter(Boolean))).map((n) => h('option', { value: n })));
   const del = $('#r-del'); del.hidden = !r; del.dataset.armed = ''; del.lastChild.textContent = 'Löschen';
   $('#r-err').textContent = '';
-  syncQ();
+  syncQ(); runHint(); setBasis($('#s-run'));
   openSheet($('#s-run'));
 }
+const hintTxt = (sec, km) => (sec && km ? 'Gelesen als ' + dur(sec) + ', das sind ' + pace(sec / km) + ' /km' : '');
+function runHint() { const km = num($('#r-km').value); $('#r-hint').textContent = hintTxt(parseDur($('#r-dauer').value, km), km); }
+['#r-km', '#r-dauer'].forEach((q) => $(q).addEventListener('input', runHint));
 fr.addEventListener('submit', (e) => {
   e.preventDefault();
   const err = $('#r-err'); err.textContent = '';
+  const alt = editRun ? store.laeufe[editRun] : null, war = basis.get($('#s-run')) || {}, jetzt = formVals($('#s-run'));
+  const neu = (...ids) => !alt || ids.some((id) => jetzt[id] !== war[id]);   // nur geänderte Felder prüfen und schreiben
   const datum = $('#r-datum').value;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) { err.textContent = 'Bitte ein Datum wählen.'; return; }
-  const km = num($('#r-km').value), ds = parseDur($('#r-dauer').value), kp = parsePace($('#r-kernpace').value);
-  const hf = num($('#r-hf').value), hfm = num($('#r-hfmax').value), hm = num($('#r-hm').value);
+  if (neu('r-datum')) {
+    if (!isDate(datum)) { err.textContent = 'Bitte ein Datum wählen.'; return; }
+    if (datum > todayIso()) { err.textContent = 'Das Datum liegt in der Zukunft. Geplante Läufe gehören in den Wochenplan.'; return; }
+  }
+  const km = num($('#r-km').value), kp = parsePace($('#r-kernpace').value);
   if (Number.isNaN(km) || (km != null && (km <= 0 || km > 300))) { err.textContent = 'Distanz bitte als Zahl in Kilometern, z. B. 10,71.'; return; }
-  if (Number.isNaN(ds)) { err.textContent = 'Dauer bitte als mm:ss oder h:mm:ss, z. B. 1:10:41.'; return; }
-  if (Number.isNaN(kp)) { err.textContent = 'Pace bitte als m:ss, z. B. 4:50.'; return; }
-  if ([hf, hfm, hm].some(Number.isNaN)) { err.textContent = 'Puls und Höhenmeter bitte als ganze Zahlen.'; return; }
-  if (km == null && ds == null) { err.textContent = 'Trag mindestens Distanz oder Dauer ein.'; return; }
+  const ds = parseDur($('#r-dauer').value, km);
+  if (neu('r-km', 'r-dauer') && Number.isNaN(ds)) { err.textContent = Number.isNaN(parseDur($('#r-dauer').value, null)) || !km ? 'Dauer bitte mit Sekunden als mm:ss oder h:mm:ss, z. B. 1:10:41.' : 'Distanz und Dauer passen nicht zusammen. Prüfe beide Werte, die Dauer als mm:ss oder h:mm:ss.'; return; }
   const typ = chipsGet('typ', fr) || 'Locker', q = typ === 'Qualität';
-  const rpe = chipsGet('rpe', fr), ferse = chipsGet('ferse', fr);
-  const doc = { datum, typ, ort: chipsGet('ort', fr) || 'draußen', km, dauer_s: ds, hf, hf_max: hfm, hm, rpe: rpe ? +rpe : null,
-    intensitaet: q ? chipsGet('intensitaet', fr) : null, kern: q ? ($('#r-kern').value.trim() || null) : null, kern_pace_s: q ? kp : null,
-    ferse: ferse != null ? +ferse : null, energie: chipsGet('energie', fr), schlaf: chipsGet('schlaf', fr), magen: chipsGet('magen', fr),
-    strecke: $('#r-strecke').value.trim() || null, notiz: $('#r-notiz').value.trim() || null, geaendert: new Date().toISOString() };
-  Object.keys(doc).forEach((k) => { if (doc[k] == null) delete doc[k]; });
+  if (q && neu('r-kernpace') && Number.isNaN(kp)) { err.textContent = 'Pace bitte als m:ss, z. B. 4:50.'; return; }
+  const hf = num($('#r-hf').value), hfm = num($('#r-hfmax').value), hm = num($('#r-hm').value);
+  const aus = (v, lo, hi) => v != null && !(v >= lo && v <= hi);
+  if (neu('r-hf', 'r-hfmax') && (aus(hf, 30, 250) || aus(hfm, 30, 250))) { err.textContent = 'Puls bitte zwischen 30 und 250.'; return; }
+  if (neu('r-hf', 'r-hfmax') && hf != null && hfm != null && hfm < hf) { err.textContent = 'Der maximale Puls ist niedriger als der Durchschnitt. Sind die Felder vertauscht?'; return; }
+  if (neu('r-hm') && aus(hm, 0, 9000)) { err.textContent = 'Höhenmeter bitte zwischen 0 und 9000.'; return; }
+  if (km == null && !$('#r-dauer').value.trim()) { err.textContent = 'Trag mindestens Distanz oder Dauer ein.'; return; }
+  // Auf dem aktuellen Stand aufsetzen: Unbekannte Felder und Änderungen aus einem anderen Fenster bleiben erhalten
+  const doc = { ...(alt || {}) }, set = (k, v, ...ids) => { if (!neu(...ids)) return; if (v == null || v === '') delete doc[k]; else doc[k] = v; };
+  const rpe = chipsGet('rpe', fr), ferse = chipsGet('ferse', fr), txt = (id) => $(id).value.trim();
+  set('datum', datum, 'r-datum'); set('typ', typ, 'c:typ'); set('ort', chipsGet('ort', fr) || 'draußen', 'c:ort');
+  set('km', km, 'r-km'); set('dauer_s', ds, 'r-dauer');
+  if (alt && !neu('r-dauer') && ds && alt.dauer_s === runDs && Math.abs(ds - runDs) > 1) doc.dauer_s = ds;   // früher falsch gelesen (1:35 als 95 s): so speichern, wie es angezeigt wird
+  set('hf', hf, 'r-hf'); set('hf_max', hfm, 'r-hfmax'); set('hm', hm, 'r-hm');
+  set('rpe', rpe ? +rpe : null, 'c:rpe'); set('ferse', ferse != null ? +ferse : null, 'c:ferse');
+  ['energie', 'schlaf', 'magen'].forEach((k) => set(k, chipsGet(k, fr), 'c:' + k));
+  set('strecke', txt('#r-strecke'), 'r-strecke'); set('notiz', txt('#r-notiz'), 'r-notiz');
+  if (q) { set('intensitaet', chipsGet('intensitaet', fr), 'c:intensitaet'); set('kern', txt('#r-kern'), 'r-kern'); set('kern_pace_s', kp, 'r-kernpace'); }
+  else if (neu('c:typ')) ['intensitaet', 'kern', 'kern_pace_s'].forEach((k) => delete doc[k]);
+  doc.geaendert = new Date().toISOString();
   let id = editRun;
-  if (!id) { id = datum; let n = 2; while (store.laeufe[id]) id = datum + '-' + n++; }
-  else if (store.laeufe[id] && store.laeufe[id].datum !== datum && id.startsWith(store.laeufe[id].datum)) { delete store.laeufe[id]; id = datum; let n = 2; while (store.laeufe[id]) id = datum + '-' + n++; }
+  if (!id) id = freeRunId(datum);
+  else if (alt && alt.datum !== doc.datum && id.startsWith(alt.datum)) { delete store.laeufe[id]; id = freeRunId(doc.datum); }
   store.laeufe[id] = doc;
   if (!save()) return;
   closeSheet($('#s-run'));
@@ -1015,31 +1149,39 @@ function openDetail(id) {
 $('#d-edit').addEventListener('click', () => { const id = detailId; closeSheet($('#s-detail'), false, true); setTimeout(() => openRun(id), 30); });
 
 // ---- Wettkampf ----
-let editGoal = null;
+let editGoal = null, goalZt = null;
 const fg = $('#f-goal');
 $('[data-chips="dist"]', fg).addEventListener('change', () => { $('#g-km-f').hidden = chipsGet('dist', fg) !== 'x'; });
 function openGoal(g) {
-  editGoal = g ? g.id : null;
+  editGoal = g ? g.id : null; goalZt = g ? g.zielzeit_s : null;
   $('#s-goal-t').textContent = g ? 'Wettkampf bearbeiten' : 'Wettkampf hinzufügen';
   $('#g-name').value = g ? g.name : ''; $('#g-datum').value = g ? g.datum : '';
   const std = ['5', '10', '21.0975', '42.195'], d = g ? String(g.distanz_km) : '21.0975';
   chipsSet('dist', std.includes(d) ? d : 'x', fg); $('#g-km').value = std.includes(d) ? '' : de(+d, 1); $('#g-km-f').hidden = std.includes(d);
   $('#g-zeit').value = g ? dur(g.zielzeit_s) : '';
   const del = $('#g-del'); del.hidden = !g; del.dataset.armed = ''; del.lastChild.textContent = 'Löschen';
-  $('#g-err').textContent = '';
+  $('#g-err').textContent = ''; goalHint(); setBasis($('#s-goal'));
   openSheet($('#s-goal'));
 }
+const goalDist = () => { const dc = chipsGet('dist', fg); return dc === 'x' ? num($('#g-km').value) : +dc; };
+function goalHint() { const d = goalDist(); $('#g-hint').textContent = hintTxt(parseDur($('#g-zeit').value, d), d); }
+['#g-km', '#g-zeit'].forEach((q) => $(q).addEventListener('input', goalHint));
+$('[data-chips="dist"]', fg).addEventListener('change', goalHint);
 fg.addEventListener('submit', (e) => {
   e.preventDefault(); const err = $('#g-err'); err.textContent = '';
   const name = $('#g-name').value.trim(), datum = $('#g-datum').value;
-  const dc = chipsGet('dist', fg), dist = dc === 'x' ? num($('#g-km').value) : +dc;
-  const zt = parseDur($('#g-zeit').value);
+  const alt = editGoal ? store.ziele[editGoal] : null, war = basis.get($('#s-goal')) || {}, jetzt = formVals($('#s-goal'));
+  const neu = (...ids) => !alt || ids.some((id) => jetzt[id] !== war[id]);
+  const dist = neu('c:dist', 'g-km') ? goalDist() : +alt.distanz_km;
+  const zt = parseDur($('#g-zeit').value, dist);
   if (!name) { err.textContent = 'Gib dem Wettkampf einen Namen.'; return; }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) { err.textContent = 'Bitte ein Datum wählen.'; return; }
+  if (!isDate(datum)) { err.textContent = 'Bitte ein Datum wählen.'; return; }
   if (!dist || Number.isNaN(dist) || dist <= 0) { err.textContent = 'Bitte eine Distanz wählen.'; return; }
-  if (!zt || Number.isNaN(zt)) { err.textContent = 'Zielzeit bitte als h:mm:ss, z. B. 1:35:00.'; return; }
+  if (!zt || Number.isNaN(zt)) { err.textContent = 'Diese Zielzeit passt nicht zur Distanz. Bitte als h:mm:ss, z. B. 1:35:00.'; return; }
   const id = editGoal || 'z' + Date.now().toString(36);
-  store.ziele[id] = { ...(store.ziele[id] || {}), name, datum, distanz_km: dist, zielzeit_s: zt };
+  store.ziele[id] = { ...(alt || {}), distanz_km: dist };
+  if (neu('g-zeit') || (alt.zielzeit_s === goalZt && Math.abs(zt - goalZt) > 1)) store.ziele[id].zielzeit_s = zt;
+  if (neu('g-name')) store.ziele[id].name = name; if (neu('g-datum')) store.ziele[id].datum = datum;
   if (!save()) return;
   R_.zielSel = id; closeSheet($('#s-goal')); toast('Wettkampf gespeichert'); render();
 });
@@ -1050,33 +1192,62 @@ $('#g-del').addEventListener('click', () => {
 });
 
 // ---- Plan ----
-let planWeek = null;
+let planWeek = null, planStand = {}, planWahl = {};   // planStand: Tage beim Öffnen; planWahl: Entscheidung bei Konflikten
 const growTa = (el) => { el.style.height = 'auto'; el.style.height = Math.max(64, el.scrollHeight + 3) + 'px'; };
 function openPlan(mo) { planWeek = mo; fillPlan(); openSheet($('#s-plan')); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); }
 function fillPlan() {
   const cur = monday(todayIso()), off = Math.round((+parse(planWeek) - +parse(cur)) / (7 * DAY));
-  const sw = (d) => { planWeek = addDays(planWeek, d); fillPlan(); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); };
+  const los = (d) => { planWeek = addDays(planWeek, d); fillPlan(); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); };
+  const sw = (d) => { if (!isDirty($('#s-plan'))) { los(d); return; } ask($('#s-plan'), 'Diese Woche hat ungespeicherte Änderungen.', [['Speichern und wechseln', '', () => { if (savePlan()) { toast('Plan gespeichert'); staleRender = true; los(d); } }], ['Verwerfen', 'danger', () => los(d)], ['Hier bleiben', 'sec']]); };
   $('#p-week').replaceChildren(weekNav(off, planWeek, () => sw(-7), () => sw(7), off > -52, off < WK_MAX, null));
   const p = planFor(planWeek), dt = planDetails(planWeek), kk = planKurz(planWeek);
+  planStand = {}; planWahl = {}; TAGE.forEach((k) => { planStand[k] = planDay(store.plan[planWeek], k); }); $('#p-err').textContent = '';
   $('#p-days').replaceChildren(...TAGE.map((k, i) => {
     const ta = h('textarea', { id: 'pd-' + k, class: 'pdtl', maxlength: '1500', rows: '2', placeholder: 'Details, z. B. Einlaufen, Tempo, Pace, Auslaufen', 'aria-label': 'Details ' + WTAG[(i + 1) % 7] });
     ta.value = dt[k] || ''; ta.addEventListener('input', () => growTa(ta));
-    return h('div', { class: 'f pday' }, h('label', { for: 'p-' + k, text: WTAG[(i + 1) % 7] + ', ' + dShort(addDays(planWeek, i)) }), h('div', { class: 'ptitle' }, h('input', { id: 'p-' + k, type: 'text', maxlength: '80', value: p[k] || '', placeholder: i === 0 ? 'z. B. Ruhetag' : '' }), h('input', { id: 'pk-' + k, class: 'pkurz', type: 'text', maxlength: '40', value: kk[k] || '', placeholder: 'Bahn-Text, z. B. Locker 30′ + Push', 'aria-label': 'Text für die Wochenbahn, z. B. Locker 30′ + Push' })), ta);
+    return h('div', { class: 'f pday', id: 'pw-' + k }, h('label', { for: 'p-' + k, text: WTAG[(i + 1) % 7] + ', ' + dShort(addDays(planWeek, i)) }), h('div', { class: 'ptitle' }, h('input', { id: 'p-' + k, type: 'text', maxlength: '80', value: p[k] || '', placeholder: i === 0 ? 'z. B. Ruhetag' : '' }), h('input', { id: 'pk-' + k, class: 'pkurz', type: 'text', maxlength: '40', value: kk[k] || '', placeholder: 'Bahn-Text, z. B. Locker 30′ + Push', 'aria-label': 'Text für die Wochenbahn, z. B. Locker 30′ + Push' })), ta);
   }));
+  setBasis($('#s-plan'));
+}
+// Auswahl zwischen zwei Fassungen eines Tages (Import und Plan-Editor)
+function wahlEl(name, opts, val, cb) {
+  const box = h('div', { class: 'seg wahl', role: 'group', 'aria-label': name }, opts.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === val), onclick: (e) => { $$('button', box).forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); cb(v); } }, t)));
+  return box;
+}
+// Speichert nur die Tage, die hier geändert wurden. Hat ein anderes Fenster oder der Abgleich denselben Tag geändert, entscheidet der Nutzer.
+function savePlan() {
+  const war = basis.get($('#s-plan')) || {}, w = clone(store.plan[planWeek] || {}), offen = [];
+  TAGE.forEach((k, i) => {
+    const ids = ['p-' + k, 'pk-' + k, 'pd-' + k];
+    if (ids.every((id) => $('#' + id).value === war[id])) return;
+    const mein = { t: $('#p-' + k).value.trim(), z: $('#pk-' + k).value.trim(), d: $('#pd-' + k).value.trim() }, da = planDay(store.plan[planWeek], k);
+    if (dayEq(mein, da)) return;
+    if (!dayEq(da, planStand[k])) {
+      // Die Wahl gilt nur für den gezeigten Stand und, bei „Die andere“, nur solange hier nichts Neues getippt wurde
+      const wahl = planWahl[k] && dayEq(planWahl[k].da, da) && (planWahl[k].v === 'mein' || dayEq(planWahl[k].mein, mein)) ? planWahl[k].v : null;
+      if (wahl === 'anders') return;
+      if (wahl !== 'mein') {
+        offen.push(WTAG[(i + 1) % 7]); const host = $('#pw-' + k); const x = $('.konflikt', host); if (x) x.remove();
+        host.append(h('div', { class: 'konflikt' }, h('p', null, 'Dieser Tag wurde inzwischen woanders geändert, dort steht: ', h('b', { text: da.t || da.z || 'leer' }), da.d ? h('span', { class: 'kd', text: da.d }) : null), wahlEl('Welche Fassung gilt?', [['mein', 'Meine Fassung'], ['anders', 'Die andere']], null, (v) => { planWahl[k] = { v, da, mein }; $('#p-err').textContent = ''; })));
+        return;
+      }
+    }
+    setPlanDay(w, k, mein, true);
+  });
+  if (offen.length) { $('#p-err').textContent = 'Wähle zuerst, welche Fassung gilt: ' + offen.join(', ') + '.'; $('.konflikt', $('#s-plan')).scrollIntoView({ block: 'center' }); return false; }
+  putWeek(planWeek, w);
+  return save();
 }
 $('#f-plan').addEventListener('submit', (e) => {
   e.preventDefault();
-  const tage = {}, details = {}, kurz = {};
-  TAGE.forEach((k) => { const v = $('#p-' + k).value.trim(); if (v) tage[k] = v; const d = $('#pd-' + k).value.trim(); if (d) details[k] = d; const z = $('#pk-' + k).value.trim(); if (z) kurz[k] = z; });
-  if (Object.keys(tage).length || Object.keys(details).length) { const o = { tage }; if (Object.keys(details).length) o.details = details; if (Object.keys(kurz).length) o.kurz = kurz; store.plan[planWeek] = o; } else delete store.plan[planWeek];
-  if (!save()) return;
+  if (!savePlan()) return;
   closeSheet($('#s-plan')); toast('Plan gespeichert'); render();
 });
 
 // ---- Daten ----
 function openData() {
   const n = Object.keys(store.laeufe).length, z = Object.keys(store.ziele).length;
-  $('#m-info').textContent = 'Auf diesem Gerät: ' + plural(n, 'Lauf', 'Läufe') + ', ' + plural(z, 'Wettkampf', 'Wettkämpfe') + ', ' + plural(Object.keys(store.plan).length, 'Wochenplan', 'Wochenpläne') + (cfg ? '. Die Daten verlassen das Gerät nur verschlüsselt (Abgleich), als Backup-Datei oder wenn du die Woche kopierst. App-Version ' : '. Die Daten verlassen das Gerät nur, wenn du ein Backup speicherst oder die Woche kopierst. App-Version ') + APP_VERSION + '.';
+  $('#m-info').textContent = 'Auf diesem Gerät: ' + plural(n, 'Lauf', 'Läufe') + ', ' + plural(z, 'Wettkampf', 'Wettkämpfe') + ', ' + plural(Object.keys(store.plan).length, 'Wochenplan', 'Wochenpläne') + (cfg ? '. Die Daten verlassen das Gerät nur verschlüsselt (Abgleich), als Backup-Datei oder wenn du die Woche kopierst. App-Version ' : '. Die Daten verlassen das Gerät nur, wenn du ein Backup speicherst oder die Woche kopierst. App-Version ') + APP_VERSION + '.' + (() => { const x = Object.values(store.laeufe).concat(Object.values(store.ziele)).filter((e) => !e || !isDate(e.datum)).length; return x ? ' ' + plural(x, 'Eintrag hat', 'Einträge haben') + ' kein gültiges Datum und ' + (x === 1 ? 'wird' : 'werden') + ' nicht angezeigt.' : ''; })();
   const w = $('#m-wipe'); w.dataset.armed = ''; $('#m-wipe-t').textContent = 'Alle Daten löschen'; $('#m-wipe-s').textContent = cfg ? 'Läufe, Wettkämpfe und Pläne auf diesem Gerät. Der Abgleich wird getrennt.' : 'Läufe, Wettkämpfe und Pläne auf diesem Gerät';
   paintSync(); openSheet($('#s-data'));
 }
@@ -1084,13 +1255,11 @@ $('#m-import').addEventListener('click', () => { closeSheet($('#s-data'), false,
 $('#m-week').addEventListener('click', async () => {
   const txt = weekSummary();
   try { await navigator.clipboard.writeText(txt); toast('Woche kopiert. Jetzt im Chat einfügen.'); }
-  catch (e) { closeSheet($('#s-data'), false, true); setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste').hidden = true; }, 30); }
+  catch (e) { closeSheet($('#s-data'), false, true); setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste-btn').hidden = true; }, 30); }
 });
 $('#m-backup').addEventListener('click', () => {
   const data = { app: 'laufcockpit', version: 1, exportiert: new Date().toISOString(), laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst };
-  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: 'laufcockpit-backup-' + todayIso() + '.json' });
-  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  saveFile(JSON.stringify(data, null, 1), 'laufcockpit-backup-' + todayIso() + '.json');
   toast('Backup gespeichert');
 });
 $('#m-restore').addEventListener('click', () => $('#m-file').click());
@@ -1099,17 +1268,18 @@ $('#m-file').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const d = JSON.parse(await f.text());
-    if (!d || typeof d !== 'object' || !d.laeufe) throw new Error('kein Lauf-Cockpit-Backup');
-    const payload = { laeufe: Array.isArray(d.laeufe) ? d.laeufe : Object.entries(d.laeufe).map(([id, r]) => ({ ...r, id })), ziele: d.ziele ? (Array.isArray(d.ziele) ? d.ziele : Object.entries(d.ziele).map(([id, z]) => ({ ...z, id }))) : [], plan: d.plan || {}, profil: d.einst && d.einst.ernaehrung, abhak: d.einst ? Object.fromEntries(Object.entries(d.einst).filter(([k]) => /^gym-/.test(k))) : {} };
+    if (!isObj(d) || !d.laeufe || typeof d.laeufe !== 'object') throw new Error('kein Lauf-Cockpit-Backup');
+    const liste = (x) => (Array.isArray(x) ? x : isObj(x) ? Object.entries(x).map(([id, r]) => (isObj(r) ? { ...r, id } : r)) : []);
+    const payload = { laeufe: liste(d.laeufe), ziele: liste(d.ziele), plan: d.plan, einst: d.einst };
     closeSheet($('#s-data'), false, true);
-    setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Backup laden'; showPreview(payload); }, 30);
+    setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Backup laden'; $('#i-in').hidden = true; try { showPreview(payload, true); } catch (e2) { $('#i-err').textContent = 'Das Backup ließ sich nicht auswerten.'; } }, 30);
   } catch (er) { toast('Die Datei ist kein gültiges Backup.'); }
 });
 $('#m-wipe').addEventListener('click', () => {
   const w = $('#m-wipe');
   if (!w.dataset.armed) { w.dataset.armed = '1'; $('#m-wipe-t').textContent = 'Wirklich alles löschen?'; $('#m-wipe-s').textContent = 'Noch einmal tippen. Speichere vorher ein Backup, wenn du die Daten behalten willst.'; return; }
   const synced = !!cfg; cfg = null; saveCfg(); S.err = '';
-  store.laeufe = {}; store.ziele = {}; store.plan = {}; store.einst = {}; meta = { h: {}, ts: {}, dead: {} }; try { persist(); } catch (e) {}
+  store.laeufe = {}; store.ziele = {}; store.plan = {}; store.einst = {}; rest = {}; meta = { h: {}, ts: {}, dead: {} }; try { persist(); localStorage.removeItem(DEFEKT_KEY); } catch (e) {}
   closeSheet($('#s-data')); toast(synced ? 'Alle Daten gelöscht, Abgleich getrennt' : 'Alle Daten gelöscht'); render();
 });
 
@@ -1147,20 +1317,39 @@ function decodeCode(raw) {
   const m = String(raw || '').replace(/\s+/g, '').match(/LC1\.([A-Za-z0-9_\-+/=]+)/);
   if (!m) throw new Error('Kein Import-Code gefunden. Er beginnt mit „LC1.“.');
   let d; try { d = JSON.parse(b64urlDecode(m[1])); } catch (e) { throw new Error('Der Code ist unvollständig. Kopiere ihn noch einmal komplett aus dem Chat.'); }
+  if (!isObj(d)) throw new Error('Der Code enthält keine Daten.');
   return d;
 }
 const TYPOK = ['Locker', 'Long', 'Qualität', 'Wettkampf'];
-function cleanRun(r) {
-  if (!r || !/^\d{4}-\d{2}-\d{2}$/.test(r.datum) || !TYPOK.includes(r.typ)) return null;
-  const o = { datum: r.datum, typ: r.typ, ort: r.ort === 'Band' ? 'Band' : 'draußen' };
-  ['km', 'dauer_s', 'hf', 'hf_max', 'hm', 'rpe', 'kern_pace_s', 'ferse'].forEach((k) => { if (r[k] != null && isFinite(+r[k])) o[k] = +r[k]; });
-  ['intensitaet', 'kern', 'energie', 'schlaf', 'magen', 'strecke', 'notiz', 'geaendert'].forEach((k) => { if (typeof r[k] === 'string' && r[k].trim()) o[k] = r[k].trim().slice(0, 500); });
+const okId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && !(id in {});
+const RUN_NUM = { km: [0.01, 300], dauer_s: [10, DAUER_MAX], hf: [30, 250], hf_max: [30, 250], hm: [0, 20000], rpe: [1, 10], kern_pace_s: [PACE_MIN, PACE_MAX], ferse: [0, 3] };
+const RUN_TXT = ['intensitaet', 'kern', 'energie', 'schlaf', 'magen', 'strecke', 'notiz', 'geaendert'];
+const RUN_NAME = { datum: 'Datum', typ: 'Art', ort: 'Ort', km: 'Distanz', dauer_s: 'Dauer', hf: 'Ø Puls', hf_max: 'max. Puls', hm: 'Höhenmeter', rpe: 'RPE', kern_pace_s: 'Kern-Pace', ferse: 'Ferse', intensitaet: 'Format', kern: 'Kernteil', energie: 'Energie', schlaf: 'Schlaf', magen: 'Magen', strecke: 'Strecke', notiz: 'Notiz' };
+// Prüft einen Lauf. Ergebnis: { r } oder { grund }, dazu weg: Namen verworfener Einzelwerte.
+// Backup (eigene Daten): Werte bleiben, wie sie sind, auch Felder, die diese Version nicht kennt.
+function cleanRun(r, backup) {
+  if (!isObj(r)) return { grund: 'nicht lesbar' };
+  if (!isDate(r.datum)) return { grund: 'ungültiges Datum' };
+  if (!TYPOK.includes(r.typ)) return { grund: 'unbekannte Art' };
+  if (!backup && r.datum > addDays(todayIso(), 1)) return { grund: 'Datum liegt in der Zukunft' };
+  const o = {}, weg = [];
+  if (backup) Object.keys(r).forEach((k) => { if (k !== 'id' && !(k in RUN_NUM) && !RUN_TXT.includes(k)) o[k] = r[k]; });
+  o.datum = r.datum; o.typ = r.typ; if (r.ort) o.ort = r.ort === 'Band' ? 'Band' : 'draußen';
+  Object.entries(RUN_NUM).forEach(([k, [lo, hi]]) => {
+    const v = r[k]; if (v == null || v === '') return;
+    const n = typeof v === 'number' || typeof v === 'string' ? +v : NaN;
+    if (isFinite(n) && (backup || (n >= lo && n <= hi && (k !== 'ferse' || n % 1 === 0)))) o[k] = n; else weg.push(RUN_NAME[k]);
+  });
   if (o.ferse != null && ![0, 1, 2, 3].includes(o.ferse)) delete o.ferse;
-  return o;
+  RUN_TXT.forEach((k) => { if (typeof r[k] === 'string' && r[k].trim()) o[k] = r[k].trim().slice(0, 500); });
+  return { r: o, weg };
 }
 function openImport(code) {
+  if (gesperrt) { toast('Erst die beschädigten Daten sichern oder neu beginnen.'); return; }
+  if (openSheetEl && openSheetEl !== $('#s-import') && isDirty(openSheetEl)) { tryClose(openSheetEl, () => openImport(code)); return; }
+  $('#i-in').hidden = false;
   $('#s-import-t').textContent = 'Von Claude einfügen';
-  $('#i-code').value = code || ''; $('#i-err').textContent = ''; $('#i-prev').hidden = true; $('#i-apply').disabled = true; $('#i-apply').hidden = false; $('#i-paste').hidden = !(navigator.clipboard && navigator.clipboard.readText);
+  $('#i-code').value = code || ''; $('#i-err').textContent = ''; $('#i-prev').hidden = true; $('#i-apply').disabled = true; $('#i-apply').hidden = false; $('#i-paste-btn').hidden = !(navigator.clipboard && navigator.clipboard.readText);
   pending = null;
   openSheet($('#s-import'));
   if (code) tryCode();
@@ -1170,43 +1359,134 @@ function tryCode() {
   const raw = $('#i-code').value.trim(); if (!raw) return;
   try { showPreview(decodeCode(raw)); } catch (e) { err.textContent = e.message; }
 }
-function showPreview(d) {
-  const L = (d.laeufe || []).map((r) => ({ id: r.id, r: cleanRun(r) })).filter((x) => x.r);
-  const Z = (d.ziele || []).filter((z) => z && z.name && /^\d{4}-\d{2}-\d{2}$/.test(z.datum) && +z.distanz_km > 0 && +z.zielzeit_s > 0);
-  const P = d.plan && typeof d.plan === 'object' ? Object.entries(d.plan).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && v && v.tage) : [];
-  const E = cleanErn(d.profil);
-  const G = d.abhak && typeof d.abhak === 'object' ? Object.entries(d.abhak).filter(([k, v]) => /^gym-\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object').map(([k, v]) => { const o = {}; TAGE.forEach((tk) => { const a = Array.isArray(v[tk]) ? v[tk].filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().toLowerCase().slice(0, 40)).slice(0, 6) : []; if (a.length) o[tk] = a; }); return [k, o]; }).filter(([, o]) => Object.keys(o).length) : [];
-  if (!L.length && !Z.length && !P.length && !E && !G.length) { $('#i-err').textContent = 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
-  const items = [];
-  L.forEach(({ id, r }) => {
-    let tid = id && /^[\w\-]+$/.test(id) ? id : r.datum;
-    const exists = !!store.laeufe[tid] || (!id && Object.values(store.laeufe).some((x) => x.datum === r.datum && x.typ === r.typ));
-    if (!id && exists) tid = Object.entries(store.laeufe).find(([, x]) => x.datum === r.datum && x.typ === r.typ)[0];
-    items.push({ kind: 'lauf', id: tid, data: r, label: dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), neu: !store.laeufe[tid] });
+// Baut aus Code oder Backup die Liste der Änderungen gegen den aktuellen Stand. Grundregel: Geändert wird nur, was darin steht.
+function buildImport(d, backup) {
+  const items = [], skip = [], belegt = new Set(), arr = (x) => (Array.isArray(x) ? x : []);
+  const eq = (a, b) => LCSync.canon(a) === LCSync.canon(b);
+  const add = (g, kind, id, data, label, note) => { const da = store[g][id]; items.push({ g, kind, id, data, label, note, alt: LCSync.canon(da), art: !da ? 'neu' : eq(da, data) ? 'gleich' : 'ersetzt' }); };
+  arr(d.laeufe).forEach((raw) => {
+    const c = cleanRun(raw, backup);
+    if (!c.r) { skip.push('Lauf' + (raw && typeof raw.datum === 'string' ? ' ' + (isDate(raw.datum) ? dShort(raw.datum) : '„' + raw.datum.slice(0, 20) + '“') : '') + ': ' + c.grund); return; }
+    const r = c.r, rid = raw.id == null ? null : String(raw.id); let id = okId(rid) && !belegt.has(rid) ? rid : null;
+    const nah = (a, b) => Math.abs(a - b) <= 0.01 * Math.max(a, b);
+    const gleich = (x) => { const p = ['km', 'dauer_s'].filter((k) => x[k] != null && r[k] != null); return x.datum === r.datum && x.typ === r.typ && (p.length ? p.every((k) => nah(x[k], r[k])) : false); };
+    // Von Hand eingetragene Läufe heißen nach dem Datum. Trifft ein Code zufällig diese id, muss es auch derselbe Lauf sein.
+    if (!backup && id && /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(id) && store.laeufe[id] && (r.km != null || r.dauer_s != null) && !gleich(store.laeufe[id])) id = null;
+    if (!id) {   // ohne id: derselbe Lauf nur, wenn Tag, Art und Umfang passen, sonst ein eigener Eintrag
+      const f = Object.entries(store.laeufe).find(([k, x]) => !belegt.has(k) && x && gleich(x));
+      id = f ? f[0] : freeRunId(r.datum, belegt);
+    }
+    const da = store.laeufe[id], neu = { ...(da || (backup ? {} : { ort: 'draußen' })), ...r };
+    const faul = backup ? '' : neu.km == null && neu.dauer_s == null ? 'weder Distanz noch Dauer' : neu.km && neu.dauer_s && (r.km != null || r.dauer_s != null) && (neu.dauer_s / neu.km < PACE_MIN || neu.dauer_s / neu.km > PACE_MAX) ? 'Distanz und Dauer passen nicht zusammen' : '';
+    if (faul) { skip.push('Lauf ' + dShort(r.datum) + ': ' + faul); return; }
+    belegt.add(id);
+    if (da && r.typ !== 'Qualität' && da.typ === 'Qualität') ['intensitaet', 'kern', 'kern_pace_s'].forEach((k) => { if (r[k] == null) delete neu[k]; });
+    const diff = da ? Object.keys(RUN_NAME).filter((k) => !eq(da[k], neu[k])).map((k) => RUN_NAME[k]) : [];
+    add('laeufe', 'lauf', id, neu, dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), [diff.length ? 'Geändert: ' + diff.join(', ') : '', c.weg.length ? 'Nicht übernommen, weil unplausibel: ' + c.weg.join(', ') : ''].filter(Boolean).join('. '));
   });
-  Z.forEach((z) => { const id = z.id && /^[\w\-]+$/.test(z.id) ? z.id : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); const rp = cleanRennplan(z.rennplan); const gd = { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s }; if (rp) { gd.rennplan = rp; const hp = cleanHoehe(z.hoehe); if (hp) gd.hoehe = hp; if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim()) gd.renn_notiz = z.renn_notiz.trim().slice(0, 400); } items.push({ kind: 'ziel', id, data: gd, label: 'Wettkampf: ' + z.name + (rp ? ' (mit Rennplan)' : ''), neu: !store.ziele[id] }); });
-  if (E) items.push({ kind: 'einst', id: 'ernaehrung', data: E, label: 'Ernährung: ' + E.groesse_cm + ' cm, ' + de(E.gewicht_kg, 1).replace(/,0$/, '') + ' kg, ' + E.alter + ' Jahre', neu: !store.einst.ernaehrung });
-  G.forEach(([k, o]) => items.push({ kind: 'einst', id: k, data: o, label: 'Gym-Haken, Woche ab ' + dShort(k.slice(4)), neu: !store.einst[k] }));
-  P.forEach(([k, v]) => {
-    const tage = {}, details = {}, kurz = {};
-    TAGE.forEach((d2) => { if (v.kurz && typeof v.kurz[d2] === 'string' && v.kurz[d2].trim()) kurz[d2] = v.kurz[d2].trim().slice(0, 40); if (typeof v.tage[d2] === 'string' && v.tage[d2].trim()) tage[d2] = v.tage[d2].trim().slice(0, 80); if (v.details && typeof v.details[d2] === 'string' && v.details[d2].trim()) details[d2] = v.details[d2].trim().slice(0, 1500); });
-    const nd = Object.keys(details).length;
-    items.push({ kind: 'plan', id: monday(k), data: Object.assign({ tage }, nd ? { details } : {}, Object.keys(kurz).length ? { kurz } : {}), label: 'Wochenplan ab ' + dShort(monday(k)) + (nd ? ' mit Details' : ''), neu: !store.plan[monday(k)] });
+  const zBelegt = new Set();
+  arr(d.ziele).forEach((z) => {
+    if (!isObj(z) || !z.name || !isDate(z.datum) || !(+z.distanz_km > 0 && +z.distanz_km <= 1000) || !(+z.zielzeit_s > 0)) { skip.push('Wettkampf' + (z && z.name ? ' „' + String(z.name).slice(0, 40) + '“' : '') + ': Angaben unvollständig oder ungültig'); return; }
+    if (!backup && (+z.zielzeit_s / +z.distanz_km < PACE_MIN || +z.zielzeit_s / +z.distanz_km > PACE_MAX)) { skip.push('Wettkampf „' + String(z.name).slice(0, 40) + '“: Zielzeit passt nicht zur Distanz'); return; }
+    let id = okId(z.id) && !zBelegt.has(z.id) ? z.id : null;
+    if (!id) { const f = Object.entries(store.ziele).find(([k, x]) => !zBelegt.has(k) && x && x.name === z.name && x.datum === z.datum); id = f ? f[0] : 'z' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+    zBelegt.add(id);
+    const da = store.ziele[id], gd = { ...(da || {}) };   // ohne Rennplan im Code bleibt der vorhandene samt Höhenprofil stehen
+    if (backup) Object.keys(z).forEach((k) => { if (!['id', 'rennplan', 'hoehe', 'renn_notiz'].includes(k)) gd[k] = z[k]; });
+    Object.assign(gd, { name: String(z.name).slice(0, 80), datum: z.datum, distanz_km: +z.distanz_km, zielzeit_s: +z.zielzeit_s });
+    const rp = cleanRennplan(z.rennplan), hp = cleanHoehe(z.hoehe);
+    if (rp) gd.rennplan = rp;
+    if (hp && gd.rennplan) gd.hoehe = hp;
+    if (typeof z.renn_notiz === 'string' && z.renn_notiz.trim() && gd.rennplan) gd.renn_notiz = z.renn_notiz.trim().slice(0, 400);
+    add('ziele', 'ziel', id, gd, 'Wettkampf: ' + gd.name + (rp ? ' (mit Rennplan)' : ''), z.rennplan != null && !rp ? 'Der Rennplan darin ist ungültig' + (da && da.rennplan ? ', der bisherige bleibt' : '') : !rp && da && da.rennplan ? 'Rennplan und Höhenprofil bleiben' : '');
   });
-  pending = items;
-  const shown = items.slice(0, 40);
-  $('#i-list').replaceChildren(...[...shown.map((it) => h('li', null, h('span', { text: it.label }), tag(it.neu ? 'neu' : 'ersetzt', it.neu ? 'ok' : 'warn'))), items.length > shown.length ? h('li', null, h('span', { text: 'und ' + (items.length - shown.length) + ' weitere' })) : null].filter(Boolean));
-  $('#i-prev').hidden = false; $('#i-apply').disabled = false;
-  $('#i-apply').textContent = items.length === 1 ? 'Übernehmen' : plural(items.length, 'Eintrag', 'Einträge') + ' übernehmen';
+  const einst = backup && isObj(d.einst) ? d.einst : { ...(isObj(d.abhak) ? d.abhak : {}), ...(d.profil != null ? { ernaehrung: d.profil } : {}) };
+  Object.entries(einst).forEach(([k, v]) => {
+    const da = store.einst[k];
+    if (k === 'ernaehrung') {
+      const E = cleanErn(v); if (!E) { skip.push('Ernährung: Angaben unvollständig oder ungültig'); return; }
+      add('einst', 'einst', k, { ...(da || {}), ...(backup ? v : {}), ...E }, 'Ernährung: ' + E.groesse_cm + ' cm, ' + de(E.gewicht_kg, 1).replace(/,0$/, '') + ' kg, ' + E.alter + ' Jahre');
+    } else if (/^gym-/.test(k) && isDate(k.slice(4)) && isObj(v)) {
+      const o = { ...(da || {}) };   // Haken aus Backup und Gerät zusammenlegen, keiner geht verloren
+      TAGE.forEach((tk) => { const a = arr(v[tk]).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().toLowerCase().slice(0, 40)).slice(0, 6); if (a.length) o[tk] = [...new Set([...(o[tk] || []), ...a])]; });
+      if (Object.keys(o).length) add('einst', 'einst', k, o, 'Gym-Haken, Woche ab ' + dShort(k.slice(4)));
+    } else if (okId(k) && v != null) add('einst', 'einst', k, v, 'Weitere Einstellung: ' + k);
+  });
+  const W = new Map();
+  Object.entries(isObj(d.plan) ? d.plan : {}).forEach(([key, v]) => {
+    if (!isDate(key) || !isObj(v)) { skip.push('Wochenplan „' + key.slice(0, 20) + '“: ungültiges Datum oder Inhalt'); return; }
+    const mo = monday(key), tx = (f, k, n) => (isObj(v[f]) && typeof v[f][k] === 'string' ? v[f][k].trim().slice(0, n) : ''), da = store.plan[mo];
+    const it = W.get(mo) || { g: 'plan', kind: 'plan', id: mo, days: [], leer: [], extra: {}, alt: LCSync.canon(da), label: 'Wochenplan ab ' + dShort(mo) }; W.set(mo, it);
+    if (backup) Object.keys(v).forEach((f) => { if (!['tage', 'details', 'kurz', 'eigen'].includes(f)) it.extra[f] = v[f]; });
+    TAGE.forEach((k, i) => {
+      const c = { t: tx('tage', k, 80), z: tx('kurz', k, 40), d: tx('details', k, 1500) };
+      if (dayEmpty(c)) { if (isObj(v.tage) && k in v.tage && !dayEmpty(planDay(da, k))) it.leer.push(TAGN[i]); return; }
+      const alt = planDay(da, k), bleibt = !c.t || c.t === alt.t;   // gleiche Einheit: im Code fehlende Teile behalten
+      const neu = bleibt ? { t: c.t || alt.t, z: c.z || alt.z, d: c.d || alt.d } : c, eigen = planEigen(da, k);
+      const art = dayEq(alt, neu) ? 'gleich' : dayEmpty(alt) && !eigen ? 'neu' : 'ersetzt';
+      it.days = it.days.filter((x) => x.k !== k); it.days.push({ k, i, alt, neu, art, eigen, eigenNeu: backup && planEigen(v, k), wahl: art === 'ersetzt' && eigen ? null : 'code' });
+    });
+  });
+  W.forEach((it) => {
+    if (!it.days.length) { skip.push(it.label + ': enthält keine Tage'); return; }
+    it.days.sort((a, b) => a.i - b.i);
+    it.rest = TAGE.map((k, i) => [k, i]).filter(([k]) => !it.days.some((x) => x.k === k) && !dayEmpty(planDay(store.plan[it.id], k))).map(([, i]) => TAGN[i]).filter((n) => !it.leer.includes(n));
+    it.art = !store.plan[it.id] ? 'neu' : it.days.every((x) => x.art === 'gleich') ? 'gleich' : 'ersetzt';
+    items.push(it);
+  });
+  return { items, skip };
+}
+function dayPreview(it, x) {
+  const im = pending.backup ? 'Im Backup' : 'Im Code';
+  const name = TAGN[x.i] + ' ' + dNum(addDays(it.id, x.i)), line = (v) => (v.t || v.z || 'leer') + (v.z && v.t && x.alt.z !== x.neu.z ? ' (Bahn: ' + v.z + ')' : '');
+  if (x.art === 'neu') return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' }, h('p', null, line(x.neu)), h('small', { text: 'bisher leer' })));
+  return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' },
+    h('p', null, h('small', { text: 'Bisher' }), line(x.alt)), h('p', null, h('small', { text: im }), line(x.neu)),
+    x.alt.d !== x.neu.d ? h('details', null, h('summary', null, 'Details vergleichen'), h('small', { text: 'Bisher' }), h('p', { class: 'kd', text: x.alt.d || 'keine Details' }), h('small', { text: im }), h('p', { class: 'kd', text: x.neu.d || 'keine Details' })) : null,
+    x.eigen ? h('p', { class: 'frage', text: 'Diesen Tag hast du selbst geändert. Welche Fassung gilt?' }) : null,
+    wahlEl(name + ': Welche Fassung gilt?', [['code', pending.backup ? 'Aus dem Backup' : 'Aus dem Code'], ['mein', 'Bisherige behalten']], x.wahl, (v) => { x.wahl = v; paintApply(); })));
+}
+function paintApply() {
+  const b = $('#i-apply'), n = pending.items.filter((it) => it.art !== 'gleich').length;
+  const offen = pending.items.flatMap((it) => (it.days || []).filter((x) => !x.wahl).map((x) => TAGN[x.i]));
+  b.disabled = !n || !!offen.length;
+  b.textContent = !n ? 'Nichts zu übernehmen' : offen.length ? 'Erst wählen: ' + offen.slice(0, 4).join(', ') + (offen.length > 4 ? ' …' : '') : n === 1 ? 'Übernehmen' : n + ' Einträge übernehmen';
+}
+function showPreview(d, backup) {
+  const { items, skip } = buildImport(d, backup);
+  if (!items.length) { $('#i-err').textContent = skip.length ? 'Nichts davon lässt sich übernehmen. ' + skip.slice(0, 3).join('. ') + '.' : 'Der Code enthält keine Daten, die sich übernehmen lassen.'; return; }
+  pending = { items, d, backup };
+  const TAGA = { neu: ['neu', 'ok'], ersetzt: ['wird geändert', 'warn'], gleich: ['schon da', ''] };
+  const li = (it) => {
+    if (it.kind !== 'plan') return h('li', null, h('div', { class: 'vx' }, h('span', { text: it.label }), it.note ? h('small', { text: it.note }) : null), tag(...TAGA[it.art]));
+    const gl = it.days.filter((x) => x.art === 'gleich').map((x) => TAGN[x.i]);
+    return h('li', { class: 'wk' }, h('div', { class: 'wk-h' }, h('span', { text: it.label }), tag(...TAGA[it.art])), it.days.filter((x) => x.art !== 'gleich').map((x) => dayPreview(it, x)),
+      gl.length && it.art !== 'gleich' ? h('small', { text: 'Unverändert: ' + gl.join(', ') }) : null, it.rest.length ? h('small', { text: 'Nicht enthalten, bleibt wie es ist: ' + it.rest.join(', ') }) : null,
+      it.leer.length ? h('small', { text: 'Ohne Inhalt, bleibt deshalb stehen: ' + it.leer.join(', ') + '. Leeren geht mit „Frei“.' }) : null);
+  };
+  // Pläne mit Rückfragen immer zeigen, lange Listen (Backup) sonst kürzen
+  const wichtig = items.filter((it) => it.kind === 'plan' && it.days.some((x) => x.art === 'ersetzt')), uebrig = items.filter((it) => !wichtig.includes(it)), kurz = uebrig.slice(0, 40);
+  $('#i-list').replaceChildren(...[...wichtig.map(li), ...kurz.map(li), uebrig.length > kurz.length ? h('li', null, h('span', { text: 'und ' + (uebrig.length - kurz.length) + ' weitere' })) : null, skip.length ? h('li', { class: 'wk' }, h('div', { class: 'wk-h' }, h('span', { text: 'Wird nicht übernommen' }), tag(String(skip.length), 'bad')), skip.slice(0, 20).map((x) => h('small', { text: x }))) : null].filter(Boolean));
+  $('#i-prev').hidden = false; paintApply();
 }
 $('#i-code').addEventListener('input', () => { clearTimeout(tryCode.t); tryCode.t = setTimeout(tryCode, 250); });
-$('#i-paste').addEventListener('click', async () => { try { $('#i-code').value = await navigator.clipboard.readText(); tryCode(); } catch (e) { $('#i-err').textContent = 'Kein Zugriff auf die Zwischenablage. Füge den Code von Hand ins Feld ein.'; } });
+$('#i-paste-btn').addEventListener('click', async () => { try { $('#i-code').value = await navigator.clipboard.readText(); tryCode(); } catch (e) { $('#i-err').textContent = 'Kein Zugriff auf die Zwischenablage. Füge den Code von Hand ins Feld ein.'; } });
 $('#i-apply').addEventListener('click', () => {
   if (!pending) return;
-  pending.forEach((it) => { if (it.kind === 'lauf') store.laeufe[it.id] = it.data; else if (it.kind === 'ziel') store.ziele[it.id] = it.data; else if (it.kind === 'einst') store.einst[it.id] = it.data; else store.plan[it.id] = it.data; });
+  const { items, d, backup } = pending;
+  // Hat sich der Stand seit der Vorschau geändert (anderes Fenster, Abgleich), erst neu zeigen
+  if (items.some((it) => LCSync.canon(store[it.g][it.id]) !== it.alt)) { showPreview(d, backup); toast('Die Daten haben sich gerade geändert. Prüf die Vorschau noch einmal.'); return; }
+  let n = 0;
+  items.forEach((it) => {
+    if (it.art === 'gleich' || (it.days && !it.days.some((x) => x.art !== 'gleich' && x.wahl === 'code'))) return; n++;
+    if (it.kind !== 'plan') { store[it.g][it.id] = it.data; return; }
+    const w = { ...it.extra, ...clone(store.plan[it.id] || {}) };
+    it.days.forEach((x) => { if (x.art !== 'gleich' && x.wahl === 'code') setPlanDay(w, x.k, x.neu, x.eigenNeu); });
+    putWeek(it.id, w);
+  });
   if (!save()) return;
-  const n = pending.length; pending = null;
-  closeSheet($('#s-import')); toast(plural(n, 'Eintrag', 'Einträge') + ' übernommen'); render();
+  pending = null;
+  closeSheet($('#s-import')); toast(n ? plural(n, 'Eintrag', 'Einträge') + ' übernommen' : 'Nichts geändert'); render();
 });
 
 // ============ Geräte-Abgleich ============
@@ -1242,7 +1522,7 @@ function paintSync() {
 }
 function syncSoon(ms) { clearTimeout(S.timer); S.timer = setTimeout(() => runSync(false), ms); }
 async function runSync(manual) {
-  if (!cfg) return;
+  if (!cfg || gesperrt) return;
   if (S.busy) { S.again = true; return; }
   S.busy = true; S.err = ''; S.offline = false; paintSync();
   try {
@@ -1264,7 +1544,7 @@ async function runSync(manual) {
 $('#m-sync').addEventListener('click', () => {
   if (cfg) { runSync(true); return; }
   closeSheet($('#s-data'), false, true);
-  setTimeout(() => { $('#y-err').textContent = ''; ['y-token', 'y-pass', 'y-pass2'].forEach((id) => { $('#' + id).value = ''; }); $('#y-repo').value = 'laufcockpit/daten'; openSheet($('#s-sync')); }, 30);
+  setTimeout(() => { $('#y-err').textContent = ''; ['y-token', 'y-pass', 'y-pass2'].forEach((id) => { $('#' + id).value = ''; }); $('#y-repo').value = 'laufcockpit/daten'; setBasis($('#s-sync')); openSheet($('#s-sync')); }, 30);
 });
 $('#m-sync-off').addEventListener('click', () => {
   const o = $('#m-sync-off'), t = $('#m-sync-off-t'), sub = $('#m-sync-off-s');
@@ -1296,16 +1576,19 @@ setInterval(() => { if (cfg && document.visibilityState === 'visible' && !S.busy
 
 // ============ Start ============
 const BOOT_HREF = location.href;
-load(); loadMeta(); loadCfg();
+// Fehlt der Datenspeicher, obwohl es Abgleich-Angaben gibt, dürfen daraus keine Löschungen werden
+if (load() === 'leer') try { localStorage.removeItem(META_KEY); } catch (e) {}
+loadMeta(); loadCfg();
+const entpackt = (x) => { try { return decodeURIComponent(x); } catch (e) { return x; } };
 const hash = location.hash.slice(1);
 if (hash.startsWith('import=')) {
-  const code = decodeURIComponent(hash.slice(7));
+  const code = entpackt(hash.slice(7));
   history.replaceState(null, '', '#heute');
   go('heute');
   setTimeout(() => openImport(code), 60);
 } else go(hash || 'heute');
 if (cfg) syncSoon(600);
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = decodeURIComponent(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (VIEWS.includes(v) && v !== R_.view) go(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = entpackt(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (VIEWS.includes(v) && v !== R_.view) go(v); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => {
@@ -1337,9 +1620,9 @@ if ('launchQueue' in window) {
     const t = p && p.targetURL; const wasFirst = first; first = false;
     if (!t || (wasFirst && t === BOOT_HREF)) return;
     const h = new URL(t).hash.slice(1);
-    if (h.startsWith('import=')) openImport(decodeURIComponent(h.slice(7)));
+    if (h.startsWith('import=')) openImport(entpackt(h.slice(7)));
     else if (VIEWS.includes(h) && h !== R_.view) go(h);
   });
 }
-window.__lc = { store, runs, save, render, weekSummary, syncNow: () => runSync(true), get cfg() { return cfg; }, get meta() { return meta; }, S };
+window.__lc = { store, parseDur, isDate, checkDay, buildImport, get gesperrt() { return gesperrt; }, runs, save, render, weekSummary, syncNow: () => runSync(true), get cfg() { return cfg; }, get meta() { return meta; }, S };
 })();

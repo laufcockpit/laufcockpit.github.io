@@ -313,6 +313,23 @@ dialog.sheet::backdrop{background:rgba(42,29,36,.42)}
 .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px!important;word-break:break-all}
 .preview{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .preview li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--line);font-size:15px}
+.preview li small{font-size:13px;color:var(--muted)}
+.preview li.wk{display:flex;flex-direction:column;align-items:stretch;gap:10px;background:var(--surface);padding:14px}
+.wk-h{display:flex;justify-content:space-between;align-items:center;gap:10px;font-weight:700}
+.vx{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.vt{display:grid;grid-template-columns:62px minmax(0,1fr);gap:10px;padding-top:10px;border-top:1px solid var(--line)}
+.vt .vd{font-family:var(--num);font-size:17px;line-height:1.35}
+.vt .vx{gap:8px}
+.vt p small{display:block}
+.vt summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--ink-2);min-height:28px}
+.vt details>small{display:block;margin-top:6px}
+.kd{display:block;white-space:pre-wrap;font-size:14px;color:var(--ink-2)}
+.frage{font-weight:600;color:var(--warn)}
+.wahl{overflow:visible}
+.wahl button{flex:1 1 0;min-height:42px;padding:6px 10px;white-space:normal;line-height:1.2}
+.konflikt{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--r-sm);background:var(--warn-soft);font-size:15px}
+.ask{display:flex;flex-direction:column;gap:10px;padding:14px 16px calc(14px + var(--safe-b));background:var(--bg);border-top:1px solid var(--line)}
+.ask p{font-weight:600}
 .menu{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--lift);overflow:hidden}
 .menu li+li{border-top:1px solid var(--line)}
 .menu button{appearance:none;border:0;background:none;width:100%;display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:64px;text-align:left}

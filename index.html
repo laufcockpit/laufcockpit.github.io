@@ -82,6 +82,7 @@
           <div class="f"><span class="lab" id="l-ort">Ort</span><div class="chips" data-chips="ort" role="group" aria-labelledby="l-ort"><button type="button" data-v="draußen">draußen</button><button type="button" data-v="Band">Band</button></div></div>
           <div class="f"><label for="r-km">Distanz</label><div class="unit"><input id="r-km" type="text" inputmode="decimal" placeholder="10,71" autocomplete="off"><span>km</span></div></div>
           <div class="f"><label for="r-dauer">Dauer</label><input id="r-dauer" type="text" inputmode="numeric" placeholder="1:10:41" autocomplete="off"></div>
+          <p class="hint wide" id="r-hint" aria-live="polite"></p>
           <div class="f"><label for="r-hf">Ø Puls</label><div class="unit"><input id="r-hf" type="number" inputmode="numeric" min="60" max="220"><span>bpm</span></div></div>
           <div class="f"><label for="r-hfmax">Max. Puls</label><div class="unit"><input id="r-hfmax" type="number" inputmode="numeric" min="60" max="230"><span>bpm</span></div></div>
           <div class="f wide"><label for="r-hm">Höhenmeter</label><div class="unit"><input id="r-hm" type="number" inputmode="numeric" min="0" max="5000"><span>m</span></div></div>
@@ -128,7 +129,7 @@
         <div class="f"><label for="g-datum">Datum</label><input id="g-datum" type="date"></div>
         <div class="f"><span class="lab" id="l-dist">Distanz</span><div class="chips" data-chips="dist" role="group" aria-labelledby="l-dist"><button type="button" data-v="5">5 km</button><button type="button" data-v="10">10 km</button><button type="button" data-v="21.0975">Halbmarathon</button><button type="button" data-v="42.195">Marathon</button><button type="button" data-v="x">andere</button></div></div>
         <div class="f" id="g-km-f" hidden><label for="g-km">Distanz in km</label><input id="g-km" type="text" inputmode="decimal"></div>
-        <div class="f"><label for="g-zeit">Zielzeit</label><input id="g-zeit" type="text" inputmode="numeric" placeholder="1:35:00"></div>
+        <div class="f"><label for="g-zeit">Zielzeit</label><input id="g-zeit" type="text" inputmode="numeric" placeholder="1:35:00"><p class="hint" id="g-hint" aria-live="polite"></p></div>
       </div>
       <p class="err" id="g-err" role="alert"></p>
     </div>
@@ -167,6 +168,7 @@
       <div id="p-week"></div>
       <div class="fs" id="p-days"></div>
       <p class="hint">Tipp: Schreib „Gym“, „Ruhetag“ oder „frei“ für Tage ohne Lauf. Alles andere zählt als geplanter Lauf. Das zweite Feld bestimmt, was in der Wochenbahn steht: mehrere Einheiten mit + trennen, eine Dauer ans Ende, z. B. „Locker 30′ + Push“. Die Details erscheinen auf „Heute“, wenn du den Tag antippst.</p>
+      <p class="err" id="p-err" role="alert"></p>
     </div>
     <div class="sheet-f"><button type="submit" class="btn">Plan speichern</button></div>
   </form>
@@ -222,9 +224,9 @@
 <dialog class="sheet" id="s-import" aria-labelledby="s-import-t">
   <div class="sheet-h"><h2 id="s-import-t">Von Claude einfügen</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <div class="sheet-b">
-    <div class="fs">
+    <div class="fs" id="i-in">
       <div class="f"><label for="i-code">Import-Code</label><textarea id="i-code" class="code" placeholder="LC1.…" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
-      <button type="button" class="btn sec" id="i-paste"><svg aria-hidden="true"><use href="#i-paste"/></svg>Aus Zwischenablage einfügen</button>
+      <button type="button" class="btn sec" id="i-paste-btn"><svg aria-hidden="true"><use href="#i-paste"/></svg>Aus Zwischenablage einfügen</button>
     </div>
     <p class="err" id="i-err" role="alert"></p>
     <div id="i-prev" hidden>

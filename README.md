@@ -8,3 +8,5 @@ Persönliche Trainings-App für den Halbmarathon. Installierbare Web-App (PWA), 
 - **Backup:** Export und Import als JSON-Datei.
 
 Dateien: `index.html`, `app.css`, `app.js`, `sw.js` (Offline-Cache), `manifest.webmanifest`, `icons/`.
+
+Tests: `python3 tests/test_sicherheit.py` prüft Import, Plan-Editor, Dialoge und Speicher mit erfundenen Daten (braucht python-playwright mit Chromium).
