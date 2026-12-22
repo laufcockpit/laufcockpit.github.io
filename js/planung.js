@@ -1,5 +1,5 @@
 /* Planung: Plan und Läufe zusammenführen. Status je Einheit, Wochensummen, Hinweise beim Verschieben. Ohne Oberfläche. */
-import { addDays, de, minOf, monday, todayIso, typKey, TYPN } from './datum.js';
+import { addDays, de, minOf, monday, pace, todayIso, typKey, TYPN } from './datum.js';
 import { einheitenAm, istErledigt, konfliktAm, kurzVon } from './modell.js';
 
 export function laeufeNachTag(R) { const m = new Map(); R.forEach((r) => { const a = m.get(r.datum); if (a) a.push(r); else m.set(r.datum, [r]); }); return m; }
@@ -33,6 +33,18 @@ export function zeilenZahl(z) {
   if (!z.u || z.u.art !== 'lauf' || z.status === 'entfallen') return '';
   const m = minOf(z.u.soll && z.u.soll.min, false); return m ? Math.round(m) + '′' : z.u.soll && z.u.soll.km ? de(z.u.soll.km, 1) : '';
 }
+// Was der Name und die Zahl nicht schon sagen: „Berg-Schwelle am Band: 3×8 min bei 4 % (ca. 55 min)“ wird zu „3×8 min bei 4 %“
+export function zusatz(z) {
+  if (!z.u || !z.u.titel) return z.r && z.r.kern ? z.r.kern : '';
+  const name = zeilenName(z), voll = z.u.titel.trim(); let t = voll;
+  const p = t.search(/:\s/); if (p > 0) t = t.slice(p + 1);
+  else { if (/^gym\s/i.test(t) && z.u.art === 'gym') t = t.replace(/^gym\s+/i, ''); if (t.toLowerCase().startsWith(name.toLowerCase()) && !/^[\p{L}\d]/u.test(t.slice(name.length))) t = t.slice(name.length); }
+  if (zeilenZahl(z)) t = t.replace(/\(?(?<![×x\d.,–-]\s?)(?:ca\.\s?)?\b\d+(?:\s?[–-]\s?\d+)?\s?(?:min\b|′)\)?(?!\s?(?:bei|@|in|mit|à|Pause|Trab))/u, '');
+  t = t.replace(/^[\s,;:.+–-]+/, '').replace(/^\(([^()]*)\)/, '$1').replace(/\(\s*\)/g, '').replace(/\s+([,;.)])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[\s,;:+–-]+$/, '').replace(/(\d) (?=(?:%|min|km|s|m)(?![\p{L}\d]))/gu, '$1\u00a0');
+  return t.toLowerCase() === name.toLowerCase() ? '' : t;
+}
+// Gelaufene Werte in Kurzform
+export function werte(r) { return r ? [r.pace_s ? pace(r.pace_s) + ' /km' : '', r.hf ? 'Puls ' + r.hf : '', r.rpe ? 'RPE ' + r.rpe : ''].filter(Boolean) : []; }
 // Übliches Tempo je Laufart (Median der letzten Läufe), um geplante Minuten in Kilometer umzurechnen
 export function ueblich(R, t = todayIso()) {
   const ab = addDays(t, -120), o = {};

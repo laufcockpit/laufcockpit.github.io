@@ -57,7 +57,7 @@ def heute_zeigt_was_dran_ist(br):
     P = {MO: {'tage': {'mo': 'Schwelle 3×8 min', 'di': 'Gym Push', 'mi': 'Locker 45 min + Gym Pull', 'do': 'Frei'}, 'kurz': {'mo': 'Schwelle 50′', 'di': 'Push', 'mi': 'Locker 45′ + Pull', 'do': 'Frei'}, 'details': {'mi': '- ruhig\nZweck: Umfang'}}}
     a = App(br, leer(plan=P)); p = a.p; p.click('text=Ausblenden'); t = p.inner_text('.dran'); assert all(x in t for x in ('Heute dran', 'Locker 45 min', 'ruhig', 'Pull', 'Noch offen diese Woche', 'Schwelle', 'Push', 'Morgen', 'Frei')), t
     p.click('.dran .gchk'); a.ruhe(); gl(a.status(2), [True]); p.click('text=Diesen Lauf eintragen'); a.ruhe(); p.fill('#r-km', '7'); p.fill('#r-dauer', '46:00'); p.click('#f-run [type=submit]'); a.ruhe(); a.zu(); t = p.inner_text('.dran'); assert 'Heute erledigt' in t and '7,00 km' in t, t
-    p.click('.dran .zk >> text=Schwelle'); a.ruhe(); assert 'Montag, 3. März' in p.inner_text('#s-tag-t'); a.zu(); p.click('.bl[data-tag="2031-03-04"] .ez'); a.ruhe(); assert 'Push' in p.inner_text('#tag-b h3'); a.zu()
+    p.click('.dran .zk >> text=Schwelle'); a.ruhe(); assert 'Montag, 3. März' in p.inner_text('#s-tag-t'); a.zu(); p.click('.bl[data-tag="2031-03-04"] .ka'); a.ruhe(); assert 'Push' in p.inner_text('#tag-b h3'); a.zu()
     b = App(br, leer(plan={MO: {'tage': {'mi': 'Frei', 'fr': 'Locker 30 min'}, 'kurz': {'fr': 'Locker 30′'}}})); t = b.p.inner_text('.dran'); assert 'Als Nächstes am Freitag: Locker 30′' in t, t; c = App(br); assert 'Backup laden' in c.p.inner_text('.view.on'); fertig(a, b, c)
 # ---- Befunde der unabhängigen Schlussprüfung ----
 @test

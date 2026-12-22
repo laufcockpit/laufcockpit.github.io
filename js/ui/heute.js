@@ -6,8 +6,8 @@ import { beschwerden, ernTag, firstPred, langGrenze, nextGoal, predict, pulsRich
 import { store, Z } from '../store.js';
 import { statt } from './bogen.js';
 import { backupSpeichern, dataBtn, laufBtn, openData } from './daten.js';
-import { $, breit, h, icon, tag, topbar, zeichen } from './dom.js';
-import { wochenZahlen, zeile } from './kalender.js';
+import { $, breit, h, icon, motion, tag, topbar, zeichen } from './dom.js';
+import { tagKarten, wochenZahlen } from './kalender.js';
 import { chartPuls } from './puls.js';
 import { go, R_, render } from './rahmen.js';
 import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tagbogen.js';
@@ -25,7 +25,7 @@ function hinweis16() {
 
 export function renderHeute(R) {
   const t = todayIso(), L = laeufeNachTag(R), W = wochenBild(monday(t), L, ueblich(R), t);
-  const root = h('div', { class: 'screen' }, topbar('heute', 'Heute', dLong(t) + ', Woche ' + isoWeek(t), laufBtn(), dataBtn()));
+  const root = h('div', { class: 'screen' }, topbar('heute', 'Heute', (breit() ? dLong(t) : TAGN[(parse(t).getUTCDay() + 6) % 7] + ', ' + dLong(t).split(', ')[1]) + ', KW ' + isoWeek(t), laufBtn(), dataBtn()));
   const hw = hinweis16(); if (hw) root.append(hw);
   if (!R.length && !W.plan && !Object.keys(store.plan).length) root.append(h('section', { class: 'panel empty' }, h('p', { text: 'Noch keine Läufe und kein Plan auf diesem Gerät.' }), h('div', { class: 'btnrow' }, h('button', { class: 'btn laufneu', type: 'button' }, 'Ersten Lauf eintragen'), h('button', { class: 'btn sec', type: 'button', onclick: () => openData() }, 'Backup laden'))));
   root.append(bahn(W, t));
@@ -35,22 +35,28 @@ export function renderHeute(R) {
 }
 
 // ---- Wochenbahn: jeder Tag führt zu seinen Details ----
+// Am Handy lassen sich die Tageskarten wischen: heute steht vorn, der gestrige Tag schaut links heraus. Darüber die Woche im Überblick.
+let blick = { mo: null, x: 0 };
 function bahn(W, t) {
-  const { laeufe, gym } = wochenZahlen(W), weit = breit();
+  const { laeufe, gym } = wochenZahlen(W), weit = innerWidth >= 1000, anteil = W.kmSoll ? Math.min(1, W.km / W.kmSoll) : null;
   const summe = h('button', { type: 'button', class: 'bs', 'data-fk': 'bahn-woche', 'aria-label': 'Diese Woche: ' + de(W.km, 1) + ' Kilometer' + (W.kmSoll ? ' von etwa ' + Math.round(W.kmSoll) : '') + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(W.mo)) },
-    h('span', { class: 'bkm' }, de(W.km, 1), h('small', { text: ' km' })), W.kmSoll ? h('span', { class: 'bz', text: 'von ca. ' + Math.round(W.kmSoll) + ' km' }) : null, laeufe ? h('span', { class: 'bz', text: laeufe }) : null, gym ? h('span', { class: 'bz', text: gym }) : null);
+    h('span', { class: 'bkm' }, de(W.km, 1), h('small', { text: ' km' })), W.kmSoll ? h('span', { class: 'bz', text: 'von ca. ' + Math.round(W.kmSoll) + ' km' }) : null, h('span', { class: 'bzz' }, laeufe ? h('span', { class: 'bz', text: laeufe }) : null, gym ? h('span', { class: 'bz', text: gym }) : null),
+    anteil != null ? h('span', { class: 'kbar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(anteil * 100) + '%' })) : null);
+  // Überblick: ganze Woche in einer Zeile, Antippen wischt zum Tag
+  const klein = weit ? null : h('div', { class: 'bw', 'aria-hidden': 'true', onclick: (e) => { const x = e.target.closest('[data-w]'), k = x && tage.children[+x.dataset.w]; if (k) tage.scrollTo({ left: k.offsetLeft - tage.offsetLeft - 26, behavior: motion() ? 'smooth' : 'auto' }); } },
+    W.tage.map((T, i) => h('span', { 'data-w': i, class: T.D === t ? 'heute' : null }, h('b', { text: TAGN[i] }), h('span', { class: 'mz' }, T.zeilen.filter((z) => z.status !== 'frei' && z.status !== 'entfallen').slice(0, 3).map((z) => h('i', { class: 'fm f-' + zeilenTyp(z) + (z.status === 'erledigt' || z.r ? '' : ' hohl') }))))));
   const tage = h('div', { class: 'bt' }, W.tage.map((T, i) => {
-    const D = T.D, viele = 3, mehr = T.zeilen.length - viele;
-    return h('button', { type: 'button', class: 'bl' + (D === t ? ' heute' : ''), 'data-tag': D, 'data-fk': 'bahn-' + D, 'aria-current': D === t ? 'date' : null, 'aria-label': dLong(D) + (D === t ? ', heute' : '') + ': ' + beschreibe(T), onclick: (e) => { const x = e.target.closest('.ez,.bk'), o = x ? { id: x.dataset.id, lauf: x.dataset.lauf } : {}; statt(() => openTag(D, o)); } },
-      h('span', { class: 'bd', 'aria-hidden': 'true' }, h('b', { text: TAGN[i] + (D === t && weit && innerWidth >= 1000 ? ', heute' : '') }), weit ? h('span', { text: +D.slice(8) + '.' }) : null),
-      h('span', { class: 'kz', 'aria-hidden': 'true' }, T.zeilen.slice(0, viele).map((z) => (weit ? zeile(z, { plan: W.plan }) : kachel(z))), mehr > 0 ? h('span', { class: 'bm', text: '+' + mehr }) : null));
+    const D = T.D;
+    return h('button', { type: 'button', class: 'bl' + (D === t ? ' heute' : ''), 'data-tag': D, 'data-fk': 'bahn-' + D, 'aria-current': D === t ? 'date' : null, 'aria-label': dLong(D) + (D === t ? ', heute' : '') + ': ' + beschreibe(T), onclick: (e) => { const x = e.target.closest('.ez,.ka'), o = x ? { id: x.dataset.id, lauf: x.dataset.lauf } : {}; statt(() => openTag(D, o)); } },
+      h('span', { class: 'bd', 'aria-hidden': 'true' }, h('b', { text: D === t ? (weit ? TAGN[i] + ', heute' : 'Heute') : TAGN[i] }), h('span', { text: +D.slice(8) + '.' })),
+      h('span', { class: 'kz', 'aria-hidden': 'true' }, tagKarten(T, W)));
   }));
-  return h('section', { class: 'bahn jetzt', 'aria-label': 'Diese Woche' }, tage, summe);
-}
-function kachel(z) {
-  if (z.status === 'frei') return h('span', { class: 'frei', text: 'Frei' });
-  const zahl = zeilenZahl(z);
-  return h('span', { class: 'bk ez-' + z.status + (z.u && frisch.id === z.u.id ? ' frisch' : ''), 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null }, zeichen(zeilenTyp(z)), z.status === 'entfallen' ? h('span', { class: 'bn', text: 'entfiel' }) : zahl ? h('span', { class: 'bn', text: zahl }) : z.status === 'erledigt' ? icon('haken', 'eh') : null);
+  const el = h('section', { class: 'bahn jetzt', 'aria-label': 'Diese Woche' }, tage, summe, klein);
+  if (!weit) requestAnimationFrame(() => {
+    const vorn = tage.querySelector('.heute'); tage.scrollLeft = blick.mo === W.mo + t ? blick.x : vorn ? vorn.offsetLeft - tage.offsetLeft - 26 : 0;
+    tage.addEventListener('scroll', () => { blick = { mo: W.mo + t, x: tage.scrollLeft }; }, { passive: true });
+  });
+  return el;
 }
 
 // ---- Was heute dran ist ----

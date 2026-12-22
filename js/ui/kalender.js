@@ -1,10 +1,10 @@
-/* Bereich Kalender: Wochenraster (breit) oder Mini-Monat mit Wochenliste (Handy hochkant), Ziehen mit der Maus. */
+/* Bereich Kalender: Wochenraster (breit), eine Woche bildschirmfüllend (Handy quer) oder Mini-Monat mit Wochenliste (Handy hochkant), Ziehen mit der Maus. */
 import { addDays, DAY, de, dLong, dShort, isoWeek, MON, monday, MONL, parse, TAGN, todayIso } from '../datum.js';
-import { beschreibe, laeufeNachTag, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl } from '../planung.js';
+import { beschreibe, laeufeNachTag, stunden, tagBild, ueblich, werte, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zusatz } from '../planung.js';
 import { statt } from './bogen.js';
 import { openBericht } from './bericht.js';
 import { dataBtn, laufBtn } from './daten.js';
-import { $, $$, breit, h, icon, motion, topbar, zeichen } from './dom.js';
+import { $, $$, breit, flach, h, icon, motion, topbar, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { legeAuf } from './einheit.js';
 import { R_, render } from './rahmen.js';
@@ -18,11 +18,12 @@ const wochenIn = (ym) => { const L = []; for (let k = monday(ym + '-01'); k.slic
 const monatPlus = (ym, n) => { const d = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
 const spanne = (a, b) => { const x = parse(a), y = parse(b); return x.getUTCDate() + '. ' + (x.getUTCMonth() !== y.getUTCMonth() ? MON[x.getUTCMonth()] + ' ' : '') + 'bis ' + y.getUTCDate() + '. ' + MON[y.getUTCMonth()] + (y.getUTCFullYear() !== parse(todayIso()).getUTCFullYear() ? ' ' + y.getUTCFullYear() : ''); };
 
-// Blättern: Woche um 1, sechs Wochen um 3 (die Hälfte bleibt als Anschluss stehen), Monat um 1
+// Blättern: Woche und Handy quer um 1, sechs Wochen um 3 (die Hälfte bleibt als Anschluss stehen), Monat um 1
 let richtung = null;
 function blaettern(n) {
   const cur = monday(todayIso());
-  if (ansicht === 'monat' || !breit()) { const ym = monatPlus(monatVon(anker()), n); R_.kal.anker = monatVon(cur) === ym ? cur : wochenIn(ym).find((w) => monatVon(w) === ym); }
+  if (flach()) R_.kal.anker = addDays(anker(), 7 * n);
+  else if (ansicht === 'monat' || !breit()) { const ym = monatPlus(monatVon(anker()), n); R_.kal.anker = monatVon(cur) === ym ? cur : wochenIn(ym).find((w) => monatVon(w) === ym); }
   else R_.kal.anker = addDays(anker(), 7 * n * (ansicht === 'sechs' ? 3 : 1));
   R_.kal.mehr = 0; richtung = n > 0 ? 'vor' : 'zurueck'; render();
 }
@@ -38,10 +39,10 @@ export function kalenderTaste(k) {
 }
 export function renderKalender(R) {
   const K = { t: todayIso(), L: laeufeNachTag(R), T: ueblich(R) };
-  const form = breit() ? 'raster' : 'liste', gedreht = R_.kal.form !== form; R_.kal.form = form;
-  if (form === 'raster') raster(K); else handy(K);
+  const form = flach() ? 'quer' : breit() ? 'raster' : 'liste', gedreht = R_.kal.form !== form; R_.kal.form = form;
+  if (form === 'raster') raster(K); else if (form === 'quer') quer(K); else handy(K);
   richtung = null;
-  // Beim Öffnen und nach dem Drehen: die gewählte Woche in Sicht holen (Handy quer zeigt nur zwei bis drei Wochen)
+  // Beim Öffnen und nach dem Drehen: die gewählte Woche in Sicht holen
   if (gedreht) requestAnimationFrame(() => { const w = $('#v-kalender .kw[data-woche="' + anker() + '"]'); window.scrollTo(0, w && w.getBoundingClientRect().bottom + scrollY > innerHeight ? Math.max(0, w.getBoundingClientRect().top + scrollY - 28) : 0); });
 }
 const zeige = (D, o) => { R_.kal.tag = D; markiere(); openTag(D, o); };
@@ -56,7 +57,22 @@ export function zeile(z, o = {}) {
     zeichen(zeilenTyp(z)), h('span', { class: 'en' }, plus ? h('span', { class: 'plus', text: '+ ' }) : null, h('span', { class: 'et', text: name })),
     STAT[z.status] ? h('span', { class: 'es', text: STAT[z.status] }) : zahl ? h('span', { class: 'ek' }, zahl, o.km && z.r && z.r.km ? h('small', { text: ' km' }) : null) : z.status === 'erledigt' ? icon('haken', 'eh') : null);
 }
-const klickZiel = (e) => { const x = e.target.closest && e.target.closest('.ez'); return x ? { id: x.dataset.id || null, lauf: x.dataset.lauf || null } : {}; };
+/* Tageskarte für Wochenbahn und Handy quer: die Haupteinheit groß mit Zahl, Name und Inhalt, weitere darunter als Zeilen.
+   o.werte: bei gelaufenen Einheiten Pace, Puls, RPE und Notiz dazu, bei geplanten der Ablauf, so weit er passt */
+export function tagKarten(T, W, o = {}) {
+  if (!T.zeilen.length) return [];
+  const lauf = (z) => !!z.r || (z.u && z.u.art === 'lauf'), haupt = T.zeilen.find((z) => lauf(z) && z.status !== 'entfallen') || T.zeilen[0], rest = T.zeilen.filter((z) => z !== haupt), viele = o.viele || 2;
+  if (haupt.status === 'frei') return [h('span', { class: 'frei', text: 'Frei' })];
+  return [karte(haupt, W, o), rest.slice(0, viele).map((z) => zeile(z, { plan: W.plan })), rest.length > viele ? h('span', { class: 'bm', text: '+' + (rest.length - viele) }) : null].flat().filter(Boolean);
+}
+function karte(z, W, o) {
+  const zahl = zeilenZahl(z), x = zusatz(z), w = o.werte ? werte(z.r) : [];
+  const mehr = !o.werte ? '' : z.r ? z.r.notiz || '' : z.u && z.u.details && z.status !== 'erledigt' ? z.u.details : '';
+  return h('span', { class: 'ka ez-' + z.status + (z.u && frisch.id === z.u.id ? ' frisch' : ''), 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null },
+    h('span', { class: 'kao' }, zeichen(zeilenTyp(z)), STAT[z.status] ? h('span', { class: 'es', text: STAT[z.status] }) : zahl ? h('span', { class: 'kaz' }, zahl, z.r && z.r.km ? h('small', { text: ' km' }) : null) : z.status === 'erledigt' ? icon('haken', 'eh') : null),
+    h('span', { class: 'kan', text: (z.status === 'ungeplant' && W.plan ? '+ ' : '') + zeilenName(z) }), x ? h('span', { class: 'kax', text: x }) : null, w.length ? h('span', { class: 'kaw' }, w.map((t) => h('span', { text: t }))) : null, mehr ? h('span', { class: 'kad' }, mehr.split(/\n+/).map((t) => t.replace(/^\s*[-•]\s*/, '').trim()).filter(Boolean).map((t) => h('span', { text: t }))) : null);
+}
+const klickZiel = (e) => { const x = e.target.closest && e.target.closest('.ez,.ka'); return x ? { id: x.dataset.id || null, lauf: x.dataset.lauf || null } : {}; };
 
 // ---- Raster ----
 function raster(K) {
@@ -151,6 +167,27 @@ function ziehbar(g) {
   });
 }
 
+// Waagerecht wischen blättert
+function wischen(el) {
+  let x = null, y = 0;
+  el.addEventListener('touchstart', (e) => { x = e.touches.length === 1 ? e.touches[0].clientX : null; y = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', (e) => { if (x == null) return; const dx = e.changedTouches[0].clientX - x, dy = e.changedTouches[0].clientY - y; x = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) blaettern(dx < 0 ? 1 : -1); }, { passive: true });
+}
+
+// ---- Handy quer: eine Woche ----
+const wochenName = (w, t) => { const off = Math.round((+parse(w) - +parse(monday(t))) / (7 * DAY)); return off === 0 ? 'Diese Woche' : off === 1 ? 'Nächste Woche' : off === -1 ? 'Letzte Woche' : spanne(w, addDays(w, 6)); };
+function quer(K) {
+  const mo = anker(), B = wochenBild(mo, K.L, K.T, K.t), { laeufe, gym } = wochenZahlen(B), name = wochenName(mo, K.t), sp = spanne(mo, addDays(mo, 6));
+  const km = B.zukunft ? (B.min ? stunden(B.min) + ' geplant' : B.plan ? '' : 'Kein Plan') : null;
+  const summe = h('button', { type: 'button', class: 'qs', 'data-fk': 'qs', 'aria-label': 'Woche im Überblick: ' + (km || de(B.km, 1) + ' Kilometer' + (B.kmSoll ? ' von etwa ' + Math.round(B.kmSoll) : '')) + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(mo)) },
+    km != null ? h('b', { text: km }) : h('b', null, de(B.km, 1), h('small', { text: (B.kmSoll ? ' von ' + Math.round(B.kmSoll) : '') + ' km' })), laeufe ? h('span', { text: laeufe }) : null, gym ? h('span', { text: gym }) : null);
+  const nav = h('div', { class: 'knav' }, h('button', { class: 'qbtn', type: 'button', 'aria-label': 'Vorige Woche', onclick: () => blaettern(-1) }, icon('links')), B.aktuell ? null : h('button', { class: 'btn sec', type: 'button', 'aria-label': 'Zu heute', onclick: zuHeute }, 'Heute'), h('button', { class: 'qbtn', type: 'button', 'aria-label': 'Nächste Woche', onclick: () => blaettern(1) }, icon('rechts')));
+  const tage = h('div', { class: 'qw' + (B.aktuell ? ' jetzt' : '') + (richtung ? ' q-' + richtung : ''), role: 'group', 'aria-label': name }, B.tage.map((T, i) => h('button', { type: 'button', class: 'bl' + (T.D === K.t ? ' heute' : ''), 'data-tag': T.D, 'data-fk': 'qt-' + T.D, 'aria-current': T.D === K.t ? 'date' : null, 'aria-label': dLong(T.D) + (T.D === K.t ? ', heute' : '') + ': ' + beschreibe(T), onclick: (e) => { const o = klickZiel(e); statt(() => zeige(T.D, o)); } },
+    h('span', { class: 'bd', 'aria-hidden': 'true' }, h('b', { text: TAGN[i] }), T.konflikt ? h('span', { class: 'kk', text: '!' }) : null, h('span', { text: +T.D.slice(8) + '.' })), h('span', { class: 'kz', 'aria-hidden': 'true' }, tagKarten(T, B, { werte: true })))));
+  wischen(tage);
+  $('#v-kalender').replaceChildren(h('div', { class: 'screen kal kal-quer' }, topbar('kalender', name, name === sp ? 'KW ' + isoWeek(mo) : sp, summe, nav, laufBtn()), tage)); markiere();
+}
+
 // ---- Handy hochkant ----
 function handy(K) {
   const mo = anker(), cur = monday(K.t), ym = monatVon(mo);
@@ -163,9 +200,7 @@ function handy(K) {
     return h('button', { type: 'button', class: 'mt' + (D === K.t ? ' heute' : '') + (D.slice(0, 7) !== ym ? ' fremd' : ''), 'data-tag': D, 'aria-current': D === K.t ? 'date' : null, 'aria-label': dLong(D) + ': ' + beschreibe(T), onclick: () => { R_.kal.anker = w; R_.kal.tag = D; R_.kal.mehr = 0; render(); const z = $('#kl-' + D); if (z) z.scrollIntoView({ block: 'center', behavior: motion() ? 'smooth' : 'auto' }); } },
       h('b', { text: +D.slice(8) }), h('span', { class: 'mz' }, runs.map((z) => h('i', { class: 'fm f-' + zeilenTyp(z) + (z.r ? '' : ' hohl') }))));
   }))));
-  let sx = null, sy = 0;
-  mini.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-  mini.addEventListener('touchend', (e) => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) blaettern(dx < 0 ? 1 : -1); }, { passive: true });
+  wischen(mini);
   const liste = h('div', { class: 'kliste' });
   const n = 4 + (R_.kal.mehr || 0); for (let i = 0; i < n; i++) liste.append(wochenKarte(addDays(mo, 7 * i), K));
   const ende = h('div', { class: 'kende', 'aria-hidden': 'true' });
@@ -175,7 +210,7 @@ function handy(K) {
 }
 function wochenKarte(w, K) {
   const B = wochenBild(w, K.L, K.T, K.t), off = Math.round((+parse(w) - +parse(monday(K.t))) / (7 * DAY));
-  const name = off === 0 ? 'Diese Woche' : off === 1 ? 'Nächste Woche' : off === -1 ? 'Letzte Woche' : spanne(w, addDays(w, 6));
+  const name = wochenName(w, K.t);
   const rechts = B.zukunft ? (B.min ? stunden(B.min) + ' geplant' : B.plan ? 'geplant' : '') : de(B.km, 1) + (B.kmSoll ? ' von ca. ' + Math.round(B.kmSoll) + ' km' : ' km');
   return h('section', { class: 'wk' + (off === 0 ? ' jetzt' : ''), 'aria-label': name },
     h('button', { class: 'wkh', type: 'button', onclick: () => openWoche(w) }, h('b', { text: name }), h('span', { class: 'wkr', text: rechts })),

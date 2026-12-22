@@ -1,10 +1,10 @@
 /* Lauf-Cockpit Service Worker. Die App-Dateien einer Version gehören zusammen: Eine neue Version wird erst vollständig geladen und
    geprüft (SHA-256 je Datei), dann ersetzt sie die alte im Ganzen. Bricht die Verbindung mitten im Update ab, bleibt die alte Version.
    CACHE und SHELL schreibt werkzeug/stand.py, nicht von Hand ändern. */
-const CACHE = 'laufcockpit-v20';
+const CACHE = 'laufcockpit-v21';
 const SHELL = {
   'index.html': '03bb59f62d7a73ca',
-  'app.css': '031ee2e68705ea76',
+  'app.css': '0933c8603b4a30ec',
   'manifest.webmanifest': 'a91ea99a5c92d833',
   'fonts/barlow-condensed-600.woff2': '215a93c696f44203',
   'fonts/barlow-condensed-700.woff2': '3787a5a419171630',
@@ -15,10 +15,10 @@ const SHELL = {
   'icons/icon-maskable-512.png': 'c568d7232d5584b8',
   'js/abgleich.js': 'ed4a894242885783',
   'js/app.js': '5b17e30c5ea9a530',
-  'js/datum.js': '6d0f00314f5f845d',
+  'js/datum.js': 'c32593488d8f6f88',
   'js/import.js': '23dd14429e4f6100',
   'js/modell.js': '8f2157e40b1c4d7c',
-  'js/planung.js': '0dbf037fd3958a9e',
+  'js/planung.js': '87fcbde9d00505e7',
   'js/rechnen.js': '7a65642a002918ff',
   'js/store.js': 'a23dd603ac6c5b00',
   'js/ui/auswertung.js': '06b55da2cb2123f9',
@@ -26,13 +26,13 @@ const SHELL = {
   'js/ui/bogen.js': 'e145e02e3c427e80',
   'js/ui/darstellung.js': 'bbaf1a6f81f400a0',
   'js/ui/daten.js': '617f8460081f4bb7',
-  'js/ui/dom.js': '8fdd296c52c7d82c',
+  'js/ui/dom.js': 'cd3248ec1c555559',
   'js/ui/einfuegen.js': '16eefc3c28121e92',
   'js/ui/einheit.js': '5fc8adc32d7dde8d',
   'js/ui/ernaehrung.js': 'd8c7c1db98cbc87c',
   'js/ui/geraete.js': '83a651fa88ccf35d',
-  'js/ui/heute.js': '9f2060016efbeee3',
-  'js/ui/kalender.js': 'b25b66eadd01d737',
+  'js/ui/heute.js': '5df04dcb7604d121',
+  'js/ui/kalender.js': 'da5eb0c35fff17b7',
   'js/ui/koerper.js': '084d58997375278c',
   'js/ui/lauf.js': 'c574ef9a0a2bbcd0',
   'js/ui/plan.js': '42a808652abede99',

@@ -28,7 +28,7 @@ def kontrast_und_schriftgroesse(br):
             p.click('[data-go=kalender]'); a.ruhe(); D = lambda i: p.click(f'#v-kalender .kt[data-tag="{tag(i)}"], #kl-{tag(i)}', position={'x': 20, 'y': 8})
             for i in (0, 1, 3): D(i); a.ruhe(); sieh('Tag'); a.zu()
             D(3); a.ruhe(); p.click('#tag-b >> text=Verschieben'); a.ruhe(); p.click('.mvd:not([disabled]) >> nth=2'); sieh('Verschieben'); p.click('#s-move [data-close]'); a.ruhe(); p.click('.view.on .laufneu'); a.ruhe(); p.click('#r-orte summary'); p.click('[data-chips=ferse] [data-v="0"]'); sieh('Lauf'); p.click('#s-run [data-close]'); p.click('text=Verwerfen'); a.ruhe()
-            p.click('.datenbtn:visible'); a.ruhe(); sieh('Daten'); gl(S, [], f'{v} {w}'); fertig(a); a.ctx.close()
+            p.click('.datenbtn:visible'); a.ruhe(); sieh('Daten'); p.click('#s-data [data-close]'); a.ruhe(); p.set_viewport_size({'width': 857, 'height': 363}); a.ruhe(); p.click('[data-go=kalender]'); a.ruhe(); sieh('quer'); p.click('[aria-label="Nächste Woche"]'); a.ruhe(); sieh('quer später'); gl(S, [], f'{v} {w}'); fertig(a); a.ctx.close()
 @test
 def tastaturkuerzel(br):
     a = App(br, VOLL); p = a.p; on = lambda: p.evaluate("document.querySelector('.view.on').id"); t = lambda k: (p.keyboard.press(k), a.ruhe())

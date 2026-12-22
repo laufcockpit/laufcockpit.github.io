@@ -135,7 +135,7 @@ def handy_und_drehen(br):
         p.set_viewport_size({'width': w, 'height': h}); a.ruhe()
         for v in ('heute', 'kalender', 'analyse', 'koerper', 'ziel'): p.click(f'[data-go={v}]'); a.ruhe(); passt((w, h, v)); assert p.evaluate("()=>{const a=document.querySelector('.view.on .topbar h1').getBoundingClientRect(),b=document.querySelector('.view.on .topbar .tr').getBoundingClientRect();return a.right<=b.left+1||a.bottom<=b.top+1}"), ('Kopfzeile', w, h, v); assert not [b for b in p.evaluate("[...document.querySelectorAll('.nav button')].filter(b=>b.offsetParent).map(b=>{const r=b.getBoundingClientRect();return [r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,b.textContent]})") if not b[0]], (w, h)
     p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); p.click('[data-go=kalender]'); p.click('.mt[data-tag="2031-03-12"]'); a.ruhe(); assert p.locator('#kl-2031-03-12.wahl').count()
-    p.set_viewport_size({'width': 915, 'height': 412}); a.ruhe(); b = p.locator('.kt[data-tag="2031-03-12"].wahl').bounding_box(); assert b and b['y'] >= 0 and b['y'] + b['height'] <= 412, b
+    p.set_viewport_size({'width': 915, 'height': 412}); a.ruhe(); b = p.locator('.qw .bl[data-tag="2031-03-12"].wahl').bounding_box(); assert b and b['y'] >= 0 and b['y'] + b['height'] <= 412, b
     p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); assert p.locator('#kl-2031-03-12.wahl').count(); fertig(a)
 @test
 def spalte_wechselt_die_breite(br):   # Eingaben überstehen den Wechsel zwischen Detailspalte und Dialog
@@ -192,4 +192,25 @@ def speicher_voll_uebernimmt_nichts_halb(br):
 @test
 def stand_passt(br):   # Versionsnummer und Prüfsummen im Service Worker gehören zu den Dateien
     r = subprocess.run([sys.executable, ROOT + '/werkzeug/stand.py', '--pruefen'], capture_output=True, text=True); assert not r.returncode, r.stdout
+@test
+def handy_quer_eine_woche(br):   # genau eine Woche, bildschirmfüllend, wischen blättert, Tag öffnet sich
+    w = {**WO, 'details': {**WO.get('details', {}), 'di': '- Einlaufen\n- ' + 'Viel Text ' * 60}}
+    a = App(br, leer(plan={MO: w, '2031-03-10': WO}), has_touch=True); p = a.p; p.set_viewport_size({'width': 857, 'height': 363}); a.ruhe(); p.click('[data-go=kalender]'); a.ruhe()
+    gl((p.locator('.qw .bl').count(), p.locator('#v-kalender .kw').count(), p.inner_text('#h-kalender')), (7, 0, 'Diese Woche')); assert p.evaluate("document.documentElement.scrollHeight<=innerHeight+1&&document.documentElement.scrollWidth<=innerWidth")
+    gl(p.evaluate("[...document.querySelectorAll('.qw .bl')].filter(e=>{const r=e.getBoundingClientRect();return [...e.querySelectorAll('.ka,.ez')].some(k=>{const q=k.getBoundingClientRect();return q.bottom>r.bottom+1||q.right>r.right+1})||e.scrollHeight>e.clientHeight+1}).length"), 0, 'läuft über')
+    wisch = lambda dx: p.evaluate("dx=>{const e=document.querySelector('.qw'),t=x=>[new Touch({identifier:1,target:e,clientX:x,clientY:200})];e.dispatchEvent(new TouchEvent('touchstart',{touches:t(400),changedTouches:t(400)}));e.dispatchEvent(new TouchEvent('touchend',{touches:[],changedTouches:t(400+dx)}))}", dx)
+    wisch(-120); a.ruhe(); gl(p.inner_text('#h-kalender'), 'Nächste Woche'); wisch(20); gl(p.inner_text('#h-kalender'), 'Nächste Woche'); p.click('[aria-label="Zu heute"]'); a.ruhe(); wisch(120); a.ruhe(); gl(p.inner_text('#h-kalender'), 'Letzte Woche'); wisch(-120); a.ruhe()
+    p.click('.qw .bl[data-tag="2031-03-04"]'); a.ruhe(); assert '4. März' in p.inner_text('#s-tag-t'); a.zu(); fertig(a)
+@test
+def wochenbahn_handy(br):   # Karten zum Wischen: heute ist zu sehen, der Überblick springt zum Tag, die Stelle bleibt beim Neuzeichnen
+    a = App(br, leer(plan={MO: WO})); p = a.p; p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe()
+    da = lambda t: p.evaluate("t=>{const r=document.querySelector(`.bt [data-tag=\"${t}\"]`).getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}", t)
+    assert da(tag(3)); assert not da('2031-03-09'); p.click('.bw [data-w="6"]'); p.wait_for_timeout(700); assert da('2031-03-09'); x = p.evaluate("document.querySelector('.bt').scrollLeft")
+    p.evaluate("window.dispatchEvent(new StorageEvent('storage',{key:'laufcockpit.v1'}))"); a.ruhe(); p.wait_for_timeout(200); assert abs(p.evaluate("document.querySelector('.bt').scrollLeft") - x) < 3; p.click('.bt [data-tag="2031-03-09"]'); a.ruhe(); assert '9. März' in p.inner_text('#s-tag-t'); a.zu(); fertig(a)
+@test
+def zusatz_ohne_doppeltes(br):
+    a = App(br, leer()); f = lambda titel, kurz, art='lauf', mi=None: a.p.evaluate("([titel,kurz,art,min])=>import('./js/planung.js').then(m=>m.zusatz({u:{id:'x',titel,kurz,art,typ:'Locker',soll:min?{min}:{}},r:null,status:'geplant'}))", [titel, kurz, art, mi])
+    n = '\u00a0'
+    for arg, soll in ((('Berg-Schwelle am Band: 3×8 min bei 4 % (ca. 55 min)', 'Schwelle 55′', 'lauf', 55), f'3×8{n}min bei 4{n}%'), (('Locker 45–50 min flach', 'Locker 48′', 'lauf', 48), 'flach'), (('Locker 40 min', 'Locker 40′', 'lauf', 40), ''), (('Gym Beine (Maschinen), Gewichte halten', 'Beine', 'gym'), 'Maschinen, Gewichte halten'), (('Gym Beine', 'Beine', 'gym'), ''), (('Lockerungslauf', 'Locker 30′', 'lauf', 30), 'Lockerungslauf'), (('Schwelle 3×10 min', 'Schwelle 60′', 'lauf', 60), f'3×10{n}min')): gl(f(*arg), soll, str(arg))
+    fertig(a)
 if __name__ == '__main__': laufe()

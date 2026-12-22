@@ -45,6 +45,9 @@ export function topbar(id, title, sub, ...rechts) {
 // Hoch gehaltenes Handy: untere Leiste und Wochenliste. Sonst: Leiste links und Wochenraster (gleiche Grenze wie in app.css)
 const BREIT = window.matchMedia('(min-width:700px), (min-width:560px) and (orientation:landscape)');
 export const breit = () => BREIT.matches;
+// Quer gehaltenes Handy: Der Kalender zeigt genau eine Woche, bildschirmfüllend
+const FLACH = window.matchMedia('(max-height:500px) and (min-width:560px)');
+export const flach = () => FLACH.matches;
 export function measure(host) { return Math.max(260, Math.round(host.clientWidth || host.parentElement.clientWidth || 340)); }
 export function drawLine(path) { if (!motion()) return; requestAnimationFrame(() => { const L = path.getTotalLength ? path.getTotalLength() : 0; if (!L) return; path.style.setProperty('--len', L); path.classList.add('drawn'); }); }
 export function saveFile(text, name) {
