@@ -1,6 +1,6 @@
 """Bedienung ab Version 19: Dunkelmodus, Kontrast in beiden Darstellungen, Tastaturkürzel, Bewegung. Nur erfundene Daten.
 Aufruf im Repo: python3 tests/test_bedienung.py"""
-import sys
+import os, re, sys
 from test_modell import *
 T.clear()
 L = {f'l{i}': {'datum': str(dt.date(2031, 3, 4) - dt.timedelta(days=2 * i)), 'typ': ['Locker', 'Qualität', 'Long', 'Locker'][i % 4], 'km': 7 + i % 3, 'dauer_s': 2900 + 40 * i, 'hf': 148 + i % 4, 'hm': 40 * (i % 5), 'rpe': 3, 'ferse': i % 4, 'energie': ['gut', 'normal', 'schwer', 'kraftlos'][i % 4], 'schlaf': 'schlecht', 'magen': 'Probleme', 'strecke': 'Runde', 'notiz': 'Beispiel', 'beschwerden': [{'ort': 'Wade', 'wert': 1 + i % 3}] if i % 5 == 0 else [], **({'intensitaet': 'Schwelle', 'kern': '3×8 min', 'kern_pace_s': 300} if i % 4 == 1 else {})} for i in range(30)}
@@ -16,7 +16,7 @@ def dunkel(a, v='dunkel'): a.zu(); a.p.click('#nav-daten') if a.p.locator('#nav-
 @test
 def darstellung_gilt_je_geraet(br):
     a = App(br, VOLL, color_scheme='dark'); p = a.p; hat = lambda: p.evaluate("[document.documentElement.dataset.theme||'hell',document.querySelector('meta[name=theme-color]').content]"); gl(hat(), ['hell', '#F4EEEA'])   # bleibt hell, bis der Nutzer wählt
-    dunkel(a, 'auto'); gl(hat(), ['dunkel', '#1B1320']); p.emulate_media(color_scheme='light'); gl(hat()[0], 'hell'); dunkel(a); gl(hat()[0], 'dunkel'); a.neu(); gl(hat(), ['dunkel', '#1B1320']); gl(a.st()['einst'], VOLL['einst']); assert 'darstellung' not in a.backup(); dunkel(a, 'hell'); gl(hat()[0], 'hell'); fertig(a)
+    dunkel(a, 'auto'); gl(hat(), ['dunkel', '#1B1320']); p.emulate_media(color_scheme='light'); p.wait_for_function("!document.documentElement.dataset.theme||document.documentElement.dataset.theme==='hell'", timeout=3000); gl(hat()[0], 'hell'); dunkel(a); gl(hat()[0], 'dunkel'); a.neu(); gl(hat(), ['dunkel', '#1B1320']); gl(a.st()['einst'], VOLL['einst']); assert 'darstellung' not in a.backup(); dunkel(a, 'hell'); gl(hat()[0], 'hell'); fertig(a)
 @test
 def kontrast_und_schriftgroesse(br):
     for v in ('hell', 'dunkel'):
@@ -49,4 +49,13 @@ def weniger_bewegung(br):
     a = App(br, VOLL, reduced_motion='reduce'); p = a.p; p.click('text=Ausblenden')
     for b in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): p.click(f'[data-go={b}]'); gl(p.evaluate("document.getAnimations().filter(x=>x.playState==='running'&&!(x instanceof CSSTransition)).length"), 0, b)
     b = App(br, VOLL); q = b.p; q.click('[data-go=kalender]'); assert q.evaluate("document.getAnimations().some(x=>x.animationName==='balken')"); b.haken(2); gl(b.status(2), [True]); fertig(a, b)
+@test
+def dateinamen_ohne_werbeblocker_muster(br):   # Version 18 und 19 blieben mit uBlock Origin leer: EasyPrivacy sperrt jede Datei namens /analyse.js
+    V = re.compile(r'^(analy[sz]e|analy[sz]er|analytics?|stat(s|istics?|istik)?|track(er|ing)?|tag(s|manager)?|pixel|beacon|count(er)?|log(ger|ging)?|metri(cs?|ka)|telemetry|event(s)?|collect|hit(s)?|visit(s|or)?|insight(s)?|ad(s|vert)?|banner|werbung|popup|sponsor|affiliate|promo|cookie(s)?|consent|fingerprint|report(ing)?)([-_.].*)?$')
+    gl([f for w, _, fs in os.walk(ROOT) if '.git' not in w for f in fs if f.endswith(('.js', '.css')) and V.match(f)], [])
+@test
+def startfehler_statt_leerer_seite(br):
+    a = App(br, VOLL); gl(a.p.locator('#startfehler').count(), 0); a.ctx.close()
+    c = br.new_context(viewport={'width': 412, 'height': 915}, service_workers='block'); p = c.new_page(); p.route('**/js/ui/auswertung.js', lambda r: r.abort()); p.goto(NEU)
+    p.wait_for_selector('#startfehler', timeout=6000); assert 'konnte nicht starten' in p.inner_text('#startfehler'); p.unroute('**/js/ui/auswertung.js'); p.click('#startfehler button'); p.wait_for_selector('.view.on h1'); gl(p.locator('#startfehler').count(), 0); c.close()
 if __name__ == '__main__': laufe()

@@ -63,3 +63,4 @@ if ('launchQueue' in window) {
   });
 }
 window.__lc = { langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
+{ const f = document.getElementById('startfehler'); if (f) f.remove(); }   // doch noch gestartet (langsame Verbindung)

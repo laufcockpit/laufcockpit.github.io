@@ -10,7 +10,7 @@ import { $, breit, h, icon, tag, topbar, zeichen } from './dom.js';
 import { wochenZahlen, zeile } from './kalender.js';
 import { chartPuls } from './puls.js';
 import { go, R_, render } from './rahmen.js';
-import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tag.js';
+import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tagbogen.js';
 
 // Einmaliger Hinweis beim Sprung von Version 15 oder älter, bevor sich am Plan etwas ändert
 const HINWEIS_KEY = 'laufcockpit.hinweis';

@@ -2,7 +2,7 @@
 import { DAY, monday, parse, todayIso } from '../datum.js';
 import { runs } from '../modell.js';
 import { leeren, persist, Z } from '../store.js';
-import { renderAnalyse } from './analyse.js';
+import { renderAnalyse } from './auswertung.js';
 import { B, closeSheet, statt, zurueckImBogen } from './bogen.js';
 import { openData } from './daten.js';
 import { $, $$, h, saveFile, toast, topbar } from './dom.js';
@@ -11,7 +11,7 @@ import { renderHeute } from './heute.js';
 import { renderKalender } from './kalender.js';
 import { renderKoerper } from './koerper.js';
 import { openRun } from './lauf.js';
-import { tagAuffrischen } from './tag.js';
+import { tagAuffrischen } from './tagbogen.js';
 import { renderZiel } from './ziel.js';
 
 export const VIEWS = ['heute', 'kalender', 'analyse', 'koerper', 'ziel'];

@@ -8,7 +8,7 @@ import { $, breit, h, measure, motion, s, tag, topbar, zeichen } from './dom.js'
 import { runRow } from './lauf.js';
 import { chartPuls } from './puls.js';
 import { R_, render } from './rahmen.js';
-import { openDetail, openWoche } from './tag.js';
+import { openDetail, openWoche } from './tagbogen.js';
 
 export function renderAnalyse(alle) {
   const root = h('div', { class: 'screen' });

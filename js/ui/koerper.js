@@ -5,7 +5,7 @@ import { statt } from './bogen.js';
 import { dataBtn, laufBtn } from './daten.js';
 import { $, h, measure, s, tag, topbar } from './dom.js';
 import { ernPanel } from './ernaehrung.js';
-import { openDetail } from './tag.js';
+import { openDetail } from './tagbogen.js';
 
 export function renderKoerper(R) {
   const t = todayIso(), st = streak(R), RR = R.filter((r) => r.datum >= addDays(t, -150) && r.datum <= t);

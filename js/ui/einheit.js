@@ -7,7 +7,7 @@ import { save } from '../store.js';
 import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, spalteFrei, statt } from './bogen.js';
 import { $, h, toast, zeichen } from './dom.js';
 import { neuZeichnen } from './rahmen.js';
-import { openTag, tagSteht } from './tag.js';
+import { openTag, tagSteht } from './tagbogen.js';
 
 export const kurzTag = (D) => TAGN[(parse(D).getUTCDay() + 6) % 7] + ', ' + parse(D).getUTCDate() + '.' + (parse(D).getUTCMonth() + 1) + '.';
 // Speichern, neu zeichnen, melden. rueck: Funktion zum Zurücknehmen aus dem Modell

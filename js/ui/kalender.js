@@ -8,7 +8,7 @@ import { $, $$, breit, h, icon, motion, topbar, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { legeAuf } from './einheit.js';
 import { R_, render } from './rahmen.js';
-import { frisch, openTag, openWoche } from './tag.js';
+import { frisch, openTag, openWoche } from './tagbogen.js';
 
 const ANSICHT_KEY = 'laufcockpit.kalender', ANSICHTEN = [['woche', 'Woche'], ['sechs', '6 Wochen'], ['monat', 'Monat']];
 let ansicht = 'sechs'; try { const a = localStorage.getItem(ANSICHT_KEY); if (ANSICHTEN.some(([k]) => k === a)) ansicht = a; } catch (e) {}

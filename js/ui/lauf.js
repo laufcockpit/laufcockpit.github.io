@@ -9,7 +9,7 @@ import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, s
 import { $, h, toast, zeichen } from './dom.js';
 import { kurzTag } from './einheit.js';
 import { neuZeichnen } from './rahmen.js';
-import { openDetail } from './tag.js';
+import { openDetail } from './tagbogen.js';
 
 export function runRow(r, opts) {
   const d = parse(r.datum);
