@@ -13,7 +13,7 @@
       "auto"
     ]
   },
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#F4EEEA",
   "theme_color": "#F4EEEA",
   "categories": [

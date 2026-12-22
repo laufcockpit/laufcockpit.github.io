@@ -14,30 +14,32 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="preload" href="fonts/barlow-condensed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 <link rel="modulepreload" href="js/abgleich.js">
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/datum.js">
 <link rel="modulepreload" href="js/import.js">
 <link rel="modulepreload" href="js/modell.js">
+<link rel="modulepreload" href="js/planung.js">
 <link rel="modulepreload" href="js/rechnen.js">
 <link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/ui/analyse.js">
 <link rel="modulepreload" href="js/ui/bogen.js">
 <link rel="modulepreload" href="js/ui/daten.js">
 <link rel="modulepreload" href="js/ui/dom.js">
 <link rel="modulepreload" href="js/ui/einfuegen.js">
+<link rel="modulepreload" href="js/ui/einheit.js">
 <link rel="modulepreload" href="js/ui/ernaehrung.js">
 <link rel="modulepreload" href="js/ui/geraete.js">
 <link rel="modulepreload" href="js/ui/heute.js">
+<link rel="modulepreload" href="js/ui/kalender.js">
 <link rel="modulepreload" href="js/ui/koerper.js">
 <link rel="modulepreload" href="js/ui/lauf.js">
 <link rel="modulepreload" href="js/ui/plan.js">
 <link rel="modulepreload" href="js/ui/rahmen.js">
-<link rel="modulepreload" href="js/ui/training.js">
-<link rel="modulepreload" href="js/ui/verlauf.js">
+<link rel="modulepreload" href="js/ui/tag.js">
 <link rel="modulepreload" href="js/ui/ziel.js">
 </head>
 <body>
@@ -48,6 +50,12 @@
     <symbol id="i-koerper" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.3-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.7-7 10-7 10z"/><path d="M8.5 11.5h2l1-2 1.5 4 1-2h1.5"/></symbol>
     <symbol id="i-ziel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/></symbol>
     <symbol id="i-verlauf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></symbol>
+    <symbol id="i-kalender" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></symbol>
+    <symbol id="i-links" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></symbol>
+    <symbol id="i-rechts" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-pfeil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-notiz" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h9l4 4v12H6zM9 11h7M9 15h5"/></symbol>
+    <symbol id="i-sonst" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5.5" r="2"/><path d="M5 20c3 0 4-3 7-3s4 3 7 3M12 9v8M6 12c2 .5 4-1 6-3 2 2 4 3.5 6 3"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-daten" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6"/><path d="M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
@@ -71,28 +79,27 @@
 <div class="app">
   <main>
     <section class="view" id="v-heute" aria-labelledby="h-heute"></section>
-    <section class="view" id="v-training" aria-labelledby="h-training"></section>
+    <section class="view" id="v-kalender" aria-labelledby="h-kalender"></section>
+    <section class="view" id="v-analyse" aria-labelledby="h-analyse"></section>
     <section class="view" id="v-koerper" aria-labelledby="h-koerper"></section>
     <section class="view" id="v-ziel" aria-labelledby="h-ziel"></section>
-    <section class="view" id="v-verlauf" aria-labelledby="h-verlauf"></section>
   </main>
 </div>
 
 <nav class="nav" aria-label="Bereiche">
-  <div class="brand"><img src="icons/icon-192.png" alt="">Lauf-Cockpit</div>
+  <img class="logo" src="icons/icon-192.png" alt="Lauf-Cockpit" width="36" height="36">
   <ul>
-    <li><button type="button" data-go="heute"><span class="pill"><svg aria-hidden="true"><use href="#i-heute"/></svg></span>Heute</button></li>
-    <li><button type="button" data-go="training"><span class="pill"><svg aria-hidden="true"><use href="#i-training"/></svg></span>Training</button></li>
-    <li><button type="button" data-go="koerper"><span class="pill"><svg aria-hidden="true"><use href="#i-koerper"/></svg></span>Körper</button></li>
-    <li><button type="button" data-go="ziel"><span class="pill"><svg aria-hidden="true"><use href="#i-ziel"/></svg></span>Ziel</button></li>
-    <li><button type="button" data-go="verlauf"><span class="pill"><svg aria-hidden="true"><use href="#i-verlauf"/></svg></span>Verlauf</button></li>
+    <li><button type="button" data-go="heute"><svg aria-hidden="true"><use href="#i-heute"/></svg><span>Heute</span></button></li>
+    <li><button type="button" data-go="kalender"><svg aria-hidden="true"><use href="#i-kalender"/></svg><span>Kalender</span></button></li>
+    <li><button type="button" data-go="analyse"><svg aria-hidden="true"><use href="#i-training"/></svg><span>Analyse</span></button></li>
+    <li><button type="button" data-go="koerper"><svg aria-hidden="true"><use href="#i-koerper"/></svg><span>Körper</span></button></li>
+    <li><button type="button" data-go="ziel"><svg aria-hidden="true"><use href="#i-ziel"/></svg><span>Ziel</span></button></li>
   </ul>
+  <button type="button" class="datenbtn" id="nav-daten"><svg aria-hidden="true"><use href="#i-daten"/></svg><span>Daten</span></button>
 </nav>
 
-<button class="fab" type="button" id="fab" aria-label="Lauf eintragen"><svg aria-hidden="true"><use href="#i-plus"/></svg>Lauf</button>
-
 <!-- Lauf eintragen / bearbeiten -->
-<dialog class="sheet" id="s-run" aria-labelledby="s-run-t">
+<dialog class="sheet spalte" id="s-run" aria-labelledby="s-run-t">
   <form id="f-run" novalidate style="display:contents">
     <div class="sheet-h"><h2 id="s-run-t">Lauf eintragen</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="sheet-b">
@@ -133,11 +140,35 @@
   </form>
 </dialog>
 
-<!-- Lauf-Details -->
-<dialog class="sheet" id="s-detail" aria-labelledby="s-detail-t">
-  <div class="sheet-h"><h2 id="s-detail-t">Lauf</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  <div class="sheet-b" id="detail-b"></div>
-  <div class="sheet-f"><button type="button" class="btn sec" id="d-edit"><svg aria-hidden="true"><use href="#i-edit"/></svg>Bearbeiten</button></div>
+<!-- Detailspalte: Tag oder Woche -->
+<dialog class="sheet spalte" id="s-tag" aria-labelledby="s-tag-t">
+  <div class="sheet-h"><h2 id="s-tag-t">Tag</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="sheet-b" id="tag-b"></div>
+</dialog>
+
+<!-- Einheit verschieben -->
+<dialog class="sheet spalte" id="s-move" aria-labelledby="mv-t">
+  <div class="sheet-h"><h2 id="mv-t">Verschieben</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="sheet-b" id="mv-b"></div>
+  <div class="sheet-f" id="mv-f"></div>
+</dialog>
+
+<!-- Einheit planen / bearbeiten -->
+<dialog class="sheet spalte" id="s-einheit" aria-labelledby="s-einheit-t">
+  <form id="f-einheit" novalidate style="display:contents">
+    <div class="sheet-h"><h2 id="s-einheit-t">Einheit planen</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="sheet-b">
+      <p class="hint" id="u-tag"></p>
+      <div class="f"><span class="lab" id="l-uart">Art</span><div class="chips" data-chips="art" role="group" aria-labelledby="l-uart"><button type="button" data-v="lauf">Lauf</button><button type="button" data-v="gym">Gym</button><button type="button" data-v="sonst">Sonstiges</button><button type="button" data-v="notiz">Notiz</button><button type="button" data-v="ruhe">Frei</button></div></div>
+      <div class="f" id="u-typ-f"><span class="lab" id="l-utyp">Lauftyp</span><div class="chips" data-chips="ltyp" role="group" aria-labelledby="l-utyp"><button type="button" data-v="Locker">Locker</button><button type="button" data-v="Long">Long Run</button><button type="button" data-v="Qualität">Qualität</button><button type="button" data-v="Wettkampf">Wettkampf</button></div></div>
+      <div class="f"><label for="u-titel">Titel</label><input id="u-titel" type="text" maxlength="80" autocomplete="off" placeholder="z. B. Locker 45 min flach"></div>
+      <div class="f" id="u-min-f"><label for="u-min">Dauer</label><div class="unit"><input id="u-min" type="text" inputmode="decimal" autocomplete="off" placeholder="45"><span>min</span></div></div>
+      <div class="f"><label for="u-kurz">Kurzname im Kalender</label><input id="u-kurz" type="text" maxlength="30" autocomplete="off" placeholder="wird sonst aus dem Titel gebildet"></div>
+      <div class="f"><label for="u-details">Ablauf</label><textarea id="u-details" maxlength="1500" rows="5" placeholder="z. B. Einlaufen, Tempo, Auslaufen"></textarea></div>
+      <p class="err" id="u-err" role="alert"></p>
+    </div>
+    <div class="sheet-f"><button type="button" class="btn danger" id="u-del" hidden><svg aria-hidden="true"><use href="#i-trash"/></svg>Löschen</button><button type="submit" class="btn">Speichern</button></div>
+  </form>
 </dialog>
 
 <!-- Wettkampf -->
@@ -182,13 +213,13 @@
 </dialog>
 
 <!-- Wochenplan -->
-<dialog class="sheet" id="s-plan" aria-labelledby="s-plan-t">
+<dialog class="sheet spalte" id="s-plan" aria-labelledby="s-plan-t">
   <form id="f-plan" novalidate style="display:contents">
     <div class="sheet-h"><h2 id="s-plan-t">Wochenplan</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="sheet-b">
       <div id="p-week"></div>
       <div class="fs" id="p-days"></div>
-      <p class="hint">Tipp: Schreib „Gym“, „Ruhetag“ oder „frei“ für Tage ohne Lauf. Alles andere zählt als geplanter Lauf. Das zweite Feld bestimmt, was in der Wochenbahn steht: mehrere Einheiten mit + trennen, eine Dauer ans Ende, z. B. „Locker 30′ + Push“. Die Details erscheinen auf „Heute“, wenn du den Tag antippst.</p>
+      <p class="hint">Tipp: Schreib „Gym“, „Ruhetag“ oder „frei“ für Tage ohne Lauf. Alles andere zählt als geplanter Lauf. Das zweite Feld bestimmt, was in Wochenbahn und Kalender steht: mehrere Einheiten mit + trennen, eine Dauer ans Ende, z. B. „Locker 30′ + Push“. Die Details erscheinen, wenn du den Tag antippst.</p>
       <p class="err" id="p-err" role="alert"></p>
     </div>
     <div class="sheet-f"><button type="submit" class="btn">Plan speichern</button></div>
@@ -200,23 +231,23 @@
   <div class="sheet-h"><h2 id="s-data-t">Daten</h2><button type="button" class="iconbtn" data-close aria-label="Schließen"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <div class="sheet-b">
     <ul class="menu">
-      <li><button type="button" id="m-import"><span class="mi" style="background:var(--bahn-soft);color:var(--bahn)"><svg aria-hidden="true"><use href="#i-paste"/></svg></span><span class="mt"><b>Von Claude einfügen</b><span>Import-Code aus dem Chat übernehmen</span></span></button></li>
-      <li><button type="button" id="m-week"><span class="mi" style="background:var(--dusk-soft);color:var(--dusk)"><svg aria-hidden="true"><use href="#i-copy"/></svg></span><span class="mt"><b>Woche an Claude</b><span>Zusammenfassung kopieren und im Chat einfügen</span></span></button></li>
+      <li><button type="button" id="m-import"><span class="mi"><svg aria-hidden="true"><use href="#i-paste"/></svg></span><span class="mt"><b>Von Claude einfügen</b><span>Import-Code aus dem Chat übernehmen</span></span></button></li>
+      <li><button type="button" id="m-week"><span class="mi"><svg aria-hidden="true"><use href="#i-copy"/></svg></span><span class="mt"><b>Woche an Claude</b><span>Zusammenfassung kopieren und im Chat einfügen</span></span></button></li>
     </ul>
     <ul class="menu" id="m-sync-g">
-      <li><button type="button" id="m-sync"><span class="mi" style="background:var(--dusk-soft);color:var(--dusk)"><svg aria-hidden="true"><use href="#i-sync"/></svg></span><span class="mt"><b id="m-sync-t">Geräte-Abgleich einrichten</b><span id="m-sync-s"></span></span></button></li>
-      <li id="m-sync-off-li" hidden><button type="button" id="m-sync-off"><span class="mi" style="background:var(--surface-2);color:var(--muted)"><svg aria-hidden="true"><use href="#i-close"/></svg></span><span class="mt"><b id="m-sync-off-t">Abgleich trennen</b><span id="m-sync-off-s">Die Daten auf diesem Gerät bleiben erhalten</span></span></button></li>
+      <li><button type="button" id="m-sync"><span class="mi"><svg aria-hidden="true"><use href="#i-sync"/></svg></span><span class="mt"><b id="m-sync-t">Geräte-Abgleich einrichten</b><span id="m-sync-s"></span></span></button></li>
+      <li id="m-sync-off-li" hidden><button type="button" id="m-sync-off"><span class="mi"><svg aria-hidden="true"><use href="#i-close"/></svg></span><span class="mt"><b id="m-sync-off-t">Abgleich trennen</b><span id="m-sync-off-s">Die Daten auf diesem Gerät bleiben erhalten</span></span></button></li>
     </ul>
     <ul class="menu" id="m-install-g" hidden>
-      <li><button type="button" id="m-install"><span class="mi" style="background:var(--bahn-soft);color:var(--bahn)"><svg aria-hidden="true"><use href="#i-install"/></svg></span><span class="mt"><b>Als App installieren</b><span>Eigenes Fenster, Startmenü und Desktop-Verknüpfung</span></span></button></li>
+      <li><button type="button" id="m-install"><span class="mi"><svg aria-hidden="true"><use href="#i-install"/></svg></span><span class="mt"><b>Als App installieren</b><span>Eigenes Fenster, Startmenü und Desktop-Verknüpfung</span></span></button></li>
     </ul>
     <ul class="menu">
-      <li><button type="button" id="m-backup"><span class="mi" style="background:var(--apricot-soft);color:var(--warn)"><svg aria-hidden="true"><use href="#i-down"/></svg></span><span class="mt"><b>Backup speichern</b><span>Alle Daten als Datei sichern</span></span></button></li>
-      <li><button type="button" id="m-restore"><span class="mi" style="background:var(--apricot-soft);color:var(--warn)"><svg aria-hidden="true"><use href="#i-up"/></svg></span><span class="mt"><b>Backup laden</b><span>Datei auswählen und Daten übernehmen</span></span></button></li>
+      <li><button type="button" id="m-backup"><span class="mi"><svg aria-hidden="true"><use href="#i-down"/></svg></span><span class="mt"><b>Backup speichern</b><span>Alle Daten als Datei sichern</span></span></button></li>
+      <li><button type="button" id="m-restore"><span class="mi"><svg aria-hidden="true"><use href="#i-up"/></svg></span><span class="mt"><b>Backup laden</b><span>Datei auswählen und Daten übernehmen</span></span></button></li>
     </ul>
     <input type="file" id="m-file" accept="application/json,.json" hidden>
     <ul class="menu">
-      <li><button type="button" id="m-wipe"><span class="mi" style="background:var(--bad-soft);color:var(--bad)"><svg aria-hidden="true"><use href="#i-trash"/></svg></span><span class="mt"><b id="m-wipe-t">Alle Daten löschen</b><span id="m-wipe-s">Läufe, Wettkämpfe und Pläne auf diesem Gerät</span></span></button></li>
+      <li><button type="button" id="m-wipe"><span class="mi"><svg aria-hidden="true"><use href="#i-trash"/></svg></span><span class="mt"><b id="m-wipe-t">Alle Daten löschen</b><span id="m-wipe-s">Läufe, Wettkämpfe und Pläne auf diesem Gerät</span></span></button></li>
     </ul>
     <p class="hint" id="m-info"></p>
   </div>

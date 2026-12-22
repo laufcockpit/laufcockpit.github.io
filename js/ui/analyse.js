@@ -1,22 +1,24 @@
-/* Bereich Training: Umfang, Qualität, Long Runs, Strecken. */
-import { addDays, de, dNum, dShort, durShort, ETAG, MON, monday, pace, parse, todayIso, TYPC, TYPN, TYPS, wordRuns } from '../datum.js';
+/* Bereich Analyse: Umfang, Qualität, Long Runs, Strecken, alle Läufe. */
+import { addDays, de, dNum, dShort, durShort, ETAG, MON, monday, MONL, pace, parse, todayIso, TYPC, TYPN, TYPS, wordRuns } from '../datum.js';
 import { weeks } from '../rechnen.js';
-import { dataBtn } from './daten.js';
+import { dataBtn, laufBtn, openData } from './daten.js';
 import { $, h, measure, motion, s, tag, topbar } from './dom.js';
-import { openDetail } from './lauf.js';
+import { runRow } from './lauf.js';
 import { R_, render } from './rahmen.js';
+import { openDetail } from './tag.js';
 
-export function renderTraining(R) {
+export function renderAnalyse(R) {
   const root = h('div', { class: 'screen' });
   const t = todayIso();
   const W = weeks(R, addDays(monday(t), -7 * 4), t), full = W.slice(0, 4), avg4 = full.reduce((a, w) => a + w.km, 0) / 4;
-  root.append(topbar('training', 'Training', R.length ? 'Im Schnitt ' + de(avg4, 1) + ' km pro Woche über die letzten vier vollen Wochen' : 'Noch keine Läufe', dataBtn()));
-  const tabs = [['umfang', 'Umfang'], ['quali', 'Qualität'], ['long', 'Long Runs'], ['strecken', 'Strecken']];
+  root.append(topbar('analyse', 'Analyse', R.length ? 'Ø ' + de(avg4, 1) + ' km pro Woche, letzte 4 Wochen' : 'Noch keine Läufe', laufBtn(), dataBtn()));
+  const tabs = [['umfang', 'Umfang'], ['quali', 'Qualität'], ['long', 'Long Runs'], ['strecken', 'Strecken'], ['laeufe', 'Läufe']];
   root.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, tabs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(R_.train === k), onclick: () => { R_.train = k; render(); } }, n))));
   const body = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
   root.append(body);
-  $('#v-training').replaceChildren(root);
-  if (!R.length) { body.append(h('div', { class: 'panel empty', text: 'Sobald Läufe eingetragen sind, siehst du hier Umfang, Qualitätseinheiten und Long Runs.' })); return; }
+  $('#v-analyse').replaceChildren(root);
+  if (!R.length) { body.append(h('div', { class: 'panel empty', text: 'Sobald Läufe eingetragen sind, siehst du hier Umfang, Qualitätseinheiten und Long Runs.' }, h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => openData() }, 'Backup laden')))); return; }
+  if (R_.train === 'laeufe') { laeufeListe(body, R); return; }
 
   if (R_.train === 'umfang') {
     const p = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Kilometer pro Woche' }), h('span', { class: 'aside', text: '12 Wochen' })));
@@ -81,6 +83,16 @@ export function renderTraining(R) {
   }
 }
 
+function laeufeListe(root, R) {
+  root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter' }, ['Alle', 'Locker', 'Long', 'Qualität', 'Wettkampf'].map((f) => h('button', { type: 'button', 'aria-pressed': String(R_.lauf.filter === f), onclick: () => { R_.lauf.filter = f; render(); } }, f === 'Alle' ? 'Alle' : TYPN[f]))));
+  const F = R.filter((r) => R_.lauf.filter === 'Alle' || r.typ === R_.lauf.filter).reverse(); let m = null, ul = null;
+  if (!F.length) root.append(h('div', { class: 'panel empty' }, h('p', { text: 'Keine Läufe in dieser Auswahl.' })));
+  F.forEach((r) => {
+    const mk = r.datum.slice(0, 7);
+    if (mk !== m) { m = mk; const M = F.filter((x) => x.datum.slice(0, 7) === mk); root.append(h('p', { class: 'month', text: MONL[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ': ' + de(M.reduce((a, x) => a + (x.km || 0), 0), 0) + ' km in ' + wordRuns(M.length) })); ul = h('ul', { class: 'list' }); root.append(ul); }
+    ul.append(runRow(r));
+  });
+}
 function chartWeeks(host, ro, R, n) {
   const t = todayIso(), first = monday(R[0].datum);
   const start = [addDays(monday(t), -7 * (n - 1)), first].sort().pop();

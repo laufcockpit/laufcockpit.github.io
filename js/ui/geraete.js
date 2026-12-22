@@ -1,12 +1,12 @@
 /* Geräte-Abgleich: Ablauf, Zustand und Dialog. */
 import { localState, saveCfg, setzeZustand, Z } from '../store.js';
-import { B, closeSheet, openSheet, setBasis } from './bogen.js';
+import { closeSheet, openSheet, setBasis } from './bogen.js';
 import { $, toast } from './dom.js';
-import { render } from './rahmen.js';
+import { neuZeichnen } from './rahmen.js';
 import * as LCSync from '../abgleich.js';
 
 export const S = { busy: false, err: '', again: false, offline: false, timer: null };
-function applyMerged(m) { setzeZustand(m); if (B.offen) B.stale = true; else render(); }
+function applyMerged(m) { setzeZustand(m); neuZeichnen(); }
 const SYNC_ERR = {
   PASS: 'Das Passwort passt nicht zu den Daten im Repo. Auf allen Geräten muss exakt dasselbe stehen.',
   AUTH: 'Der Token wurde abgelehnt. Prüfe, ob er vollständig kopiert ist und noch gültig ist.',
@@ -25,7 +25,7 @@ export function paintSync() {
   $('#m-sync-s').style.color = on && S.err && !S.busy ? 'var(--bad)' : '';
   $('#m-sync-off-li').hidden = !on;
   if (!on) { const o = $('#m-sync-off'); o.dataset.armed = ''; }
-  document.querySelectorAll('.iconbtn[aria-label^="Daten"]').forEach((b) => b.classList.toggle('warn', !!(Z.cfg && S.err && !S.offline)));
+  document.querySelectorAll('.datenbtn').forEach((b) => b.classList.toggle('warn', !!(Z.cfg && S.err && !S.offline)));
 }
 export function syncSoon(ms) { clearTimeout(S.timer); S.timer = setTimeout(() => runSync(false), ms); }
 export async function runSync(manual) {
@@ -50,8 +50,7 @@ export async function runSync(manual) {
 }
 $('#m-sync').addEventListener('click', () => {
   if (Z.cfg) { runSync(true); return; }
-  closeSheet($('#s-data'), false, true);
-  setTimeout(() => { $('#y-err').textContent = ''; ['y-token', 'y-pass', 'y-pass2'].forEach((id) => { $('#' + id).value = ''; }); $('#y-repo').value = 'laufcockpit/daten'; setBasis($('#s-sync')); openSheet($('#s-sync')); }, 30);
+  $('#y-err').textContent = ''; ['y-token', 'y-pass', 'y-pass2'].forEach((id) => { $('#' + id).value = ''; }); $('#y-repo').value = 'laufcockpit/daten'; setBasis($('#s-sync')); openSheet($('#s-sync'));
 });
 $('#m-sync-off').addEventListener('click', () => {
   const o = $('#m-sync-off'), t = $('#m-sync-off-t'), sub = $('#m-sync-off-s');

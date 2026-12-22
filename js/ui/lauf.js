@@ -1,36 +1,40 @@
-/* Lauf: Zeile, Eintragen, Details. */
-import { de, dLong, dShort, dur, ETAG, FERSE, FTAG, isDate, MON, num, pace, parse, parseDur, parsePace, todayIso } from '../datum.js';
-import { freeRunId } from '../import.js';
-import { runs } from '../modell.js';
+/* Lauf: Zeile in Listen, Eintragen und Bearbeiten. */
+import { DAY, de, dLong, dShort, dur, isDate, MON, num, pace, parse, parseDur, parsePace, todayIso, typKey } from '../datum.js';
+import { neueRunId } from '../import.js';
+import { einheitenAm, runs, verschiebe } from '../modell.js';
+import { ueblich } from '../planung.js';
 import { runTitle } from '../rechnen.js';
-import { save, store } from '../store.js';
-import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis } from './bogen.js';
-import { $, h, tag, toast, typDot } from './dom.js';
-import { render } from './rahmen.js';
+import { save, store, Z } from '../store.js';
+import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, spalteFrei, statt } from './bogen.js';
+import { $, h, toast, zeichen } from './dom.js';
+import { kurzTag } from './einheit.js';
+import { neuZeichnen } from './rahmen.js';
+import { openDetail } from './tag.js';
 
 export function runRow(r, opts) {
   const d = parse(r.datum);
   const bits = [r.kern, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? r.hf + ' bpm' : null].filter(Boolean).join(', ');
   return h('li', null, h('button', { class: 'row', type: 'button', onclick: () => openDetail(r.id), 'aria-label': dLong(r.datum) + ', ' + runTitle(r) + (r.km ? ', ' + de(r.km, 2) + ' Kilometer' : '') },
     h('span', { class: 'when' }, h('b', { text: d.getUTCDate() }), h('span', { text: MON[d.getUTCMonth()] })),
-    h('span', { class: 'what' }, h('b', null, typDot(r.typ), h('span', { text: runTitle(r) })), h('small', { text: bits || (r.notiz || '') })),
+    h('span', { class: 'what' }, h('b', null, zeichen(r.typ), h('span', { text: runTitle(r) })), h('small', { text: bits || (r.notiz || '') })),
     h('span', { class: 'amt' }, r.km ? de(r.km, 2) : '–', r.km ? h('small', { text: 'km' }) : null)));
 }
 
 // ---- Lauf ----
-let editRun = null, runDs = null;   // runDs: Dauer beim Öffnen
+let editRun = null, runDs = null, vorlage = null;   // runDs: Dauer beim Öffnen; vorlage: geplante Einheit, aus der eingetragen wird
 const fr = $('#f-run');
 function syncQ() { $('#r-q').hidden = chipsGet('typ', fr) !== 'Qualität'; }
-$('[data-chips="typ"]', fr).addEventListener('change', syncQ);
-export function openRun(id) {
-  const r = id ? store.laeufe[id] : null; editRun = id || null; runDs = r ? r.dauer_s : null;
+$('[data-chips="typ"]', fr).addEventListener('change', () => { syncQ(); runHint(); });
+export function openRun(id, vor) { statt(() => oeffne(id, vor)); }
+function oeffne(id, vor) {
+  const r = id ? store.laeufe[id] : null; editRun = id || null; vorlage = !id && vor ? vor : null; const p = vorlage || {}; runDs = r ? r.dauer_s : null;
   $('#s-run-t').textContent = r ? 'Lauf vom ' + dShort(r.datum) : 'Lauf eintragen';
-  $('#r-datum').value = r ? r.datum : todayIso();
-  chipsSet('typ', r ? r.typ : 'Locker', fr); chipsSet('ort', r ? r.ort || 'draußen' : 'draußen', fr);
+  $('#r-datum').value = r ? r.datum : p.datum || todayIso();
+  chipsSet('typ', r ? r.typ : p.typ || 'Locker', fr); chipsSet('ort', r ? r.ort || 'draußen' : p.ort || 'draußen', fr);
   $('#r-km').value = r && r.km != null ? de(r.km, 2).replace(/,00$/, '') : '';
   $('#r-dauer').value = r && r.dauer_s ? dur(r.dauer_s) : '';
   $('#r-hf').value = r && r.hf != null ? r.hf : ''; $('#r-hfmax').value = r && r.hf_max != null ? r.hf_max : ''; $('#r-hm').value = r && r.hm != null ? r.hm : '';
-  chipsSet('intensitaet', r ? r.intensitaet : null, fr); $('#r-kern').value = r && r.kern ? r.kern : ''; $('#r-kernpace').value = r && r.kern_pace_s ? pace(r.kern_pace_s) : '';
+  chipsSet('intensitaet', r ? r.intensitaet : p.intensitaet || null, fr); $('#r-kern').value = r && r.kern ? r.kern : p.kern || ''; $('#r-kernpace').value = r && r.kern_pace_s ? pace(r.kern_pace_s) : '';
   chipsSet('rpe', r ? r.rpe : null, fr); chipsSet('ferse', r ? r.ferse : null, fr); chipsSet('energie', r ? r.energie : null, fr); chipsSet('schlaf', r ? r.schlaf : null, fr); chipsSet('magen', r ? r.magen : null, fr);
   $('#r-strecke').value = r && r.strecke ? r.strecke : ''; $('#r-notiz').value = r && r.notiz ? r.notiz : '';
   $('#dl-strecken').replaceChildren(...Array.from(new Set(Object.values(store.laeufe).map((x) => x && x.strecke).filter(Boolean))).map((n) => h('option', { value: n })));
@@ -40,7 +44,13 @@ export function openRun(id) {
   openSheet($('#s-run'));
 }
 export const hintTxt = (sec, km) => (sec && km ? 'Gelesen als ' + dur(sec) + ', das sind ' + pace(sec / km) + ' /km' : '');
-function runHint() { const km = num($('#r-km').value); $('#r-hint').textContent = hintTxt(parseDur($('#r-dauer').value, km), km); }
+// Tempo beim Tippen, dazu eine Rückfrage bei Werten weit neben dem Üblichen (Zahlendreher, falsche Einheit)
+function runHint() {
+  const km = num($('#r-km').value), sec = parseDur($('#r-dauer').value, km), typ = chipsGet('typ', fr) || 'Locker', T = ueblich(runs().filter((x) => x.id !== editRun)), norm = T[typKey(typ)];
+  let t = hintTxt(sec, km);
+  if (t && norm && typ !== 'Wettkampf') { const q = sec / km / norm; if (q < 0.8 || q > 1.3) t += '. Deutlich ' + (q < 1 ? 'schneller' : 'langsamer') + ' als sonst (' + pace(norm) + '). Stimmen Distanz und Dauer?'; }
+  $('#r-hint').textContent = t;
+}
 ['#r-km', '#r-dauer'].forEach((q) => $(q).addEventListener('input', runHint));
 fr.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -78,34 +88,19 @@ fr.addEventListener('submit', (e) => {
   else if (neu('c:typ')) ['intensitaet', 'kern', 'kern_pace_s'].forEach((k) => delete doc[k]);
   doc.geaendert = new Date().toISOString();
   let id = editRun;
-  if (!id) id = freeRunId(datum);
-  else if (alt && alt.datum !== doc.datum && id.startsWith(alt.datum)) { delete store.laeufe[id]; id = freeRunId(doc.datum); }
+  if (!id) id = neueRunId(datum);   // beim Ändern des Datums bleibt die id, sonst stünde der Lauf nach dem Abgleich doppelt
   store.laeufe[id] = doc;
-  if (!save()) return;
-  closeSheet($('#s-run'));
-  toast(editRun ? 'Lauf gespeichert' : 'Lauf eingetragen');
-  render();
+  // An einem anderen Tag gelaufen als geplant: Die Einheit wandert mit, sonst stünde sie dort weiter als offen
+  let mit = '', rueck = null; const abstand = vorlage && vorlage.planTag ? Math.abs(+parse(doc.datum) - +parse(vorlage.planTag)) / DAY : 0;
+  if (abstand && abstand <= 3 && vorlage.planId && einheitenAm(vorlage.planTag).some((u) => u.id === vorlage.planId) && !einheitenAm(doc.datum).some((u) => u.art === 'lauf' && u.status !== 'entfallen')) { rueck = verschiebe(vorlage.planId, vorlage.planTag, doc.datum); mit = '. Die geplante Einheit steht jetzt auch am ' + kurzTag(doc.datum); }
+  if (!save()) { if (alt) store.laeufe[id] = alt; else delete store.laeufe[id]; if (rueck) rueck(); Z.rev++; return; }   // Speicher voll: nichts halb übernehmen
+  const neuer = !editRun; closeSheet($('#s-run'), spalteFrei(), spalteFrei());
+  toast((neuer ? 'Lauf eingetragen' : 'Lauf gespeichert') + mit, rueck ? { text: 'Einheit zurück', fn: () => { if (rueck()) { save(); neuZeichnen(); } } } : null);
+  neuZeichnen(); if (spalteFrei()) openDetail(id);
 });
 $('#r-del').addEventListener('click', () => {
   const b = $('#r-del');
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.lastChild.textContent = 'Wirklich löschen?'; return; }
-  delete store.laeufe[editRun]; save(); closeSheet($('#s-run')); toast('Lauf gelöscht'); render();
+    const id = editRun, war = store.laeufe[id]; delete store.laeufe[id]; save(); closeSheet($('#s-run')); neuZeichnen();
+  toast('Lauf gelöscht', { text: 'Rückgängig', fn: () => { if (store.laeufe[id]) return; store.laeufe[id] = war; save(); neuZeichnen(); } });
 });
-
-// ---- Details ----
-let detailId = null;
-export function openDetail(id) {
-  const raw = store.laeufe[id]; if (!raw) return; detailId = id;
-  const r = runs().find((x) => x.id === id);
-  $('#s-detail-t').textContent = dLong(r.datum);
-  const b = $('#detail-b');
-  const cells = [['Distanz', r.km != null ? de(r.km, 2) : null, 'km'], ['Dauer', r.dauer_s ? dur(r.dauer_s) : null, ''], ['Pace', r.pace_s ? pace(r.pace_s) : null, '/km'], ['Ø Puls', r.hf ? String(r.hf) : null, 'bpm'], ['Max. Puls', r.hf_max ? String(r.hf_max) : null, 'bpm'], ['Höhenmeter', r.hm != null ? String(r.hm) : null, 'm'], ['RPE', r.rpe ? String(r.rpe) : null, ''], ['Schläge/km', r.hf && r.pace_s ? String(Math.round(r.hf * r.pace_s / 60)) : null, '']].filter((c) => c[1]);
-  b.replaceChildren(...[
-    h('div', { class: 'fs' }, h('div', { style: 'display:flex;align-items:center;gap:10px;flex-wrap:wrap' }, typDot(r.typ), h('b', { style: 'font-size:18px', text: runTitle(r) }), r.strecke ? tag(r.strecke, 'dusk') : null),
-      r.kern ? h('p', { style: 'font-size:17px' }, h('b', { text: r.kern }), r.kern_pace_s ? ', Ø ' + pace(r.kern_pace_s) + ' /km' : '') : null,
-      h('dl', { class: 'kv k3' }, cells.map(([k, v, u]) => h('div', null, h('dt', { text: k }), h('dd', null, v, u ? h('small', { text: u }) : null))))),
-    (r.ferse != null || r.energie || r.schlaf || r.magen) ? h('div', { class: 'fs' }, h('span', { class: 'lab', text: 'Körper' }), h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, r.ferse != null ? tag('Ferse ' + FERSE[r.ferse], FTAG[r.ferse]) : null, r.energie ? tag('Energie ' + r.energie, ETAG[r.energie]) : null, r.schlaf ? tag('Schlaf ' + r.schlaf, r.schlaf === 'gut' ? 'ok' : r.schlaf === 'schlecht' ? 'warn' : '') : null, r.magen ? tag('Magen ' + r.magen, r.magen === 'ok' ? 'ok' : 'warn') : null)) : null,
-    r.notiz ? h('div', { class: 'fs' }, h('span', { class: 'lab', text: 'Notiz' }), h('p', { style: 'color:var(--ink-2)', text: r.notiz })) : null].filter(Boolean));
-  openSheet($('#s-detail'));
-}
-$('#d-edit').addEventListener('click', () => { const id = detailId; closeSheet($('#s-detail'), false, true); setTimeout(() => openRun(id), 30); });

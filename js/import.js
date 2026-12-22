@@ -1,7 +1,7 @@
 /* Import-Code und Backup prüfen, mit dem Stand vergleichen, übernehmen. Ohne Oberfläche. */
 import { canon } from './abgleich.js';
 import { addDays, DAUER_MAX, de, dShort, isDate, isObj, monday, PACE_MAX, PACE_MIN, TAGE, TAGN, todayIso, TYPN } from './datum.js';
-import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, inhalt, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
+import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
 import { cleanErn, cleanHoehe, cleanRennplan } from './rechnen.js';
 import { store, Z } from './store.js';
 
@@ -37,6 +37,8 @@ function cleanRun(r, backup) {
   RUN_TXT.forEach((k) => { if (typeof r[k] === 'string' && r[k].trim()) o[k] = r[k].trim().slice(0, 500); });
   return { r: o, weg };
 }
+// Von Hand eingetragen: Datum plus Zufall, damit zwei Geräte am selben Tag nicht dieselbe id vergeben
+export const neueRunId = (datum) => { let id; do id = datum + '-h' + Math.random().toString(36).slice(2, 7); while (store.laeufe[id]); return id; };
 export const freeRunId = (datum, belegt) => { let id = datum, n = 2; while (store.laeufe[id] || (belegt && belegt.has(id))) id = datum + '-' + n++; return id; };
 // Baut aus Code oder Backup die Liste der Änderungen gegen den aktuellen Stand. Grundregel: Geändert wird nur, was darin steht.
 // Stand eines Ziels zum Zeitpunkt der Vorschau (hat sich seitdem etwas geändert?)
@@ -44,7 +46,7 @@ const wochenStand = (mo) => canon(TAGE.map((k, i) => einheitenAm(addDays(mo, i))
 const standVon = (it) => (it.kind === 'plan' ? wochenStand(it.id) : canon(store[it.g][it.id]));
 // Einheiten aus einem Code: [{ art, typ, titel, kurz, details, soll: { min, km, pace_s, kern } }], höchstens sechs je Tag
 const ARTEN = ['lauf', 'gym', 'ruhe', 'sonst', 'notiz'], SOLL = { min: [1, 1440], km: [0.1, 300], pace_s: [PACE_MIN, PACE_MAX] };
-function cleanEinheiten(a) {
+export function cleanEinheiten(a) {
   const tx = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
   return a.filter(isObj).slice(0, 6).map((x) => {
     let titel = tx(x.titel, 80).replace(/ \+ /g, ', '), kurz = tx(x.kurz, 40).replace(/\s*[+/]\s*/g, ' ').trim(); const details = tx(x.details, 1500); if (!titel && !kurz) return null;
@@ -120,6 +122,8 @@ export function buildImport(d, backup) {
   const W = new Map(), woche = (mo) => { if (!W.has(mo)) W.set(mo, { g: 'plan', kind: 'plan', id: mo, days: [], leer: [], extra: {}, label: 'Wochenplan ab ' + dShort(mo) }); return W.get(mo); };
   const dazu = (it, x) => { it.days = it.days.filter((y) => y.k !== x.k); it.days.push(x); };
   const artVon = (alt, neu, eigen) => (dayEq(alt, neu) ? 'gleich' : dayEmpty(alt) && !eigen ? 'neu' : 'ersetzt');
+  // Einheiten, die der Nutzer von diesem Tag weggeschoben hat: Sie bleiben, wo sie sind, und die Vorschau sagt es
+  const wohin = (u) => (kurzVon(u).label || u.titel || 'Einheit') + ' am ' + TAGN[(new Date(u.datum + 'T00:00:00Z').getUTCDay() + 6) % 7] + ' ' + dShort(u.datum), fort = (D) => heimRoh(D).filter((u) => !u.weg && u.datum !== D).map(wohin);
   if (!backup) Object.entries(plan).forEach(([key, v]) => {
     if (!isDate(key) || !isObj(v)) { skip.push('Wochenplan „' + key.slice(0, 20) + '“: ungültiges Datum oder Inhalt'); return; }
     const it = woche(monday(key)), tx = (f, k, n) => (isObj(v[f]) && typeof v[f][k] === 'string' ? v[f][k].trim().slice(0, n) : '');
@@ -127,14 +131,14 @@ export function buildImport(d, backup) {
       const D = addDays(it.id, i), alt = textAm(D), eigen = eigenAm(D), E = isObj(v.einheiten) && Array.isArray(v.einheiten[k]) ? cleanEinheiten(v.einheiten[k]) : null;
       if (E && E.length) {   // neue Form: je Einheit Titel, Details und Zielwerte
         const neu = tagText(E), nurSoll = dayEq(alt, neu) && inhalt(einheitenAm(D)) !== inhalt(E), art = nurSoll ? 'ersetzt' : artVon(alt, neu, eigen);
-        dazu(it, { k, i, alt, neu, art, eigen: eigen && !nurSoll, nurSoll, setze: { einheiten: E }, wahl: art === 'ersetzt' && eigen && !nurSoll ? null : 'code' }); return;
+        dazu(it, { k, i, alt, neu, art, fort: fort(D), eigen, nurSoll, setze: { einheiten: E }, wahl: art === 'ersetzt' && eigen ? null : 'code' }); return;
       }
       if (isObj(v.einheiten) && Array.isArray(v.einheiten[k]) && v.einheiten[k].length) skip.push(it.label + ', ' + TAGN[i] + ': Einheiten nicht lesbar');
       const c = { t: tx('tage', k, 80), z: tx('kurz', k, 40), d: tx('details', k, 1500) };
       if (dayEmpty(c)) { if (isObj(v.tage) && k in v.tage && !dayEmpty(alt)) it.leer.push(TAGN[i]); return; }
       const bleibt = !c.t || normText(c).t === alt.t;   // gleiche Einheit: im Code fehlende Teile behalten
       const neu = normText(bleibt ? { t: c.t || alt.t, z: c.z || alt.z, d: c.d || alt.d } : c), art = artVon(alt, neu, eigen);
-      dazu(it, { k, i, alt, neu, art, eigen, setze: neu, wahl: art === 'ersetzt' && eigen ? null : 'code' });
+      dazu(it, { k, i, alt, neu, art, fort: fort(D), eigen, setze: neu, wahl: art === 'ersetzt' && eigen ? null : 'code' });
     });
   });
   else {
@@ -143,7 +147,7 @@ export function buildImport(d, backup) {
       const it = woche(monday(key)); if (key !== it.id) { BST.plan[it.id] = BST.plan[it.id] || v; }
       Object.keys(v).forEach((f) => { if (!['tage', 'details', 'kurz', 'eigen'].includes(f)) it.extra[f] = v[f]; });
     });
-    Object.values(BST.einst).forEach((u) => woche(monday(u.q.tag)));
+    Object.values(BST.einst).forEach((u) => { woche(monday(u.q.tag)); if (!u.weg) woche(monday(u.datum)); });
     W.forEach((it) => {
       const tage = TAGE.map((k, i) => ({ k, i, D: addDays(it.id, i) }));
       // Woche hier unbekannt: genau so ablegen, wie sie im Backup steht, samt gelöschter Einheiten
@@ -151,9 +155,10 @@ export function buildImport(d, backup) {
       tage.forEach(({ k, i, D }) => {
         const U = einheitenAm(D, BST), roh = heimRoh(D, BST), alt = textAm(D), eigen = eigenAm(D), da = einheitenAm(D);
         if (it.frisch) { it.plan = it.plan || []; it.plan.push({ k, neu: planDay(BST.plan[it.id], k), eigenNeu: !!(isObj(BST.plan[it.id]) && isObj(BST.plan[it.id].eigen) && BST.plan[it.id].eigen[k]) }); }
-        if (!U.length && !(it.frisch && roh.length)) { if (roh.length && da.length) it.leer.push(TAGN[i]); return; }
-        const neu = tagText(U), nurSoll = dayEq(alt, neu) && inhalt(da) !== inhalt(U), art = nurSoll ? 'ersetzt' : artVon(alt, neu, eigen);
-        dazu(it, { k, i, D, alt, neu, art: it.frisch && art === 'gleich' ? 'neu' : art, eigen: eigen && !nurSoll, nurSoll, roh: roh.length ? roh : null, offen: konfliktAm(D, BST), zeigt: new Set(U.map((u) => u.id)), setze: { einheiten: U.map((u) => { const e = { ...u }; ['id', 'q', 'pos', 'datum', 'ausPlan', 'weg', 'eigen', 'satz'].forEach((f) => delete e[f]); return e; }) }, eigenNeu: eigenAm(D, BST), wahl: art === 'ersetzt' && eigen && !nurSoll ? null : 'code' });
+        const weiter = !it.frisch && da.length > 0 && !U.length && roh.some((u) => !u.weg && u.datum !== D);   // im Backup leer, weil verschoben
+        if (!U.length && !weiter && !(it.frisch && roh.length)) { if (roh.length && da.length) it.leer.push(TAGN[i]); return; }
+        const neu = tagText(U), nurSoll = dayEq(alt, neu) && inhalt(da, true) !== inhalt(U, true), art = nurSoll ? 'ersetzt' : artVon(alt, neu, eigen);
+        dazu(it, { k, i, D, alt, neu, art: it.frisch && art === 'gleich' ? 'neu' : art, fort: roh.filter((u) => !u.weg && u.datum !== D).map(wohin), eigen, nurSoll, roh: roh.length ? roh : null, offen: konfliktAm(D, BST), zeigt: new Set(U.map((u) => u.id)), gast: U.filter((u) => heimTag(u) !== D).map((u) => ({ u, offen: !!konfliktAm(heimTag(u), BST) })), setze: { einheiten: U.filter((u) => heimTag(u) === D).map((u) => { const e = { ...u }; ['id', 'q', 'pos', 'datum', 'ausPlan', 'weg', 'eigen', 'satz', 'hk'].forEach((f) => delete e[f]); return e; }) }, eigenNeu: eigenAm(D, BST), wahl: art === 'ersetzt' && eigen ? null : 'code' });
       });
     });
   }
@@ -171,16 +176,25 @@ export function buildImport(d, backup) {
 export function wendeAn(items) {
   if (items.some((it) => standVon(it) !== it.alt)) return null;
   let n = 0; const satz = new Date().toISOString();
+  // Backup mit verschobenen Einheiten: erst jeder Tag für sich, dann die Gäste, damit kein Tag dem anderen etwas wegnimmt
+  const nimmt = new Set(), gaeste = [], fremd = new Set();
+  items.forEach((it) => { if (it.kind === 'plan' && it.art !== 'gleich') it.days.forEach((x) => { if (x.art !== 'gleich' && x.wahl === 'code' && x.zeigt) { nimmt.add(x.D); (x.roh || []).forEach((u) => { if (x.zeigt.has(u.id)) fremd.add(u.id); }); x.gast.forEach((g) => fremd.add(g.u.id)); x.gast.forEach((g) => gaeste.push([x.D, g.u, g.offen])); } }); });
+  // haelt: Die Einheit steht hier an einem Tag, den der Nutzer behält. Dann bleibt sie dort, und der Tag aus dem Backup bekommt eine Kopie.
+  const haelt = (u, D) => { const h = store.einst[u.id]; return !!h && !h.weg && h.datum !== D && !nimmt.has(h.datum); };
+  items.forEach((it) => { if (it.kind === 'plan' && !it.frisch) it.days.forEach((x) => { if (!nimmt.has(x.D) || !x.roh) return; const halt = x.roh.filter((u) => haelt(u, x.D)); halt.forEach((u) => { if (!u.weg && u.datum === x.D && x.zeigt.has(u.id)) gaeste.push([x.D, u, false]); }); x.halt = new Set(halt.map((u) => u.id)); }); });
+  // Verschoben auf einen Tag, der hier bleibt, wie er ist: dort nicht zeigen, aber am alten Tag auch nicht wieder auftauchen lassen
+  const zurecht = (x) => x.roh.filter((u) => !(x.halt && x.halt.has(u.id))).map((u) => (!u.weg && u.datum !== heimTag(u) && !nimmt.has(u.datum) ? { ...u, weg: true } : u));
   items.forEach((it) => {
     if (it.art === 'gleich') return;
     if (it.kind !== 'plan') { store[it.g][it.id] = it.data; Z.rev++; n++; return; }
     const tage = it.days.filter((x) => x.art !== 'gleich' && x.wahl === 'code'); if (!tage.length) return; n++;
     if (it.frisch) {
       if (it.plan.some((x) => !dayEmpty(x.neu) || x.eigenNeu) || Object.keys(it.extra).length) legeWocheAb(it.id, it.plan, it.extra);
-      it.days.forEach((x) => { if (x.roh) setzeRoh(x.D, x.roh, { frisch: true }); }); return;
+      it.days.forEach((x) => { if (x.roh) setzeRoh(x.D, zurecht(x), { frisch: true }); }); return;
     }
     if (store.plan[it.id]) { store.plan[it.id] = { ...it.extra, ...store.plan[it.id] }; Z.rev++; }
-    tage.forEach((x) => { const D = addDays(it.id, x.i); if (x.roh) setzeRoh(D, x.roh, { offen: x.offen, zeigt: x.zeigt }); else setzeTag(D, x.setze, { eigen: !!x.eigenNeu, satz: it.days.some((y) => y.eigenNeu != null) ? undefined : satz }); });
+    tage.forEach((x) => { const D = addDays(it.id, x.i); if (x.roh) setzeRoh(D, zurecht(x), { offen: x.offen, zeigt: x.zeigt, fremd }); else setzeTag(D, x.setze, { eigen: !!x.eigenNeu, behalte: x.nurSoll && !x.zeigt, fremd, satz: it.days.some((y) => y.eigenNeu != null) ? undefined : satz }); });
   });
+  gaeste.forEach(([D, u, offen]) => setzeGast(D, u, (d) => !nimmt.has(d), offen));
   return n;
 }

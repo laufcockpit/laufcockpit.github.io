@@ -2,43 +2,81 @@
 import { DAY, monday, parse, todayIso } from '../datum.js';
 import { runs } from '../modell.js';
 import { leeren, persist, Z } from '../store.js';
-import { B } from './bogen.js';
+import { renderAnalyse } from './analyse.js';
+import { B, closeSheet, statt, zurueckImBogen } from './bogen.js';
+import { openData } from './daten.js';
 import { $, $$, h, saveFile, toast, topbar } from './dom.js';
 import { runSync } from './geraete.js';
 import { renderHeute } from './heute.js';
+import { renderKalender } from './kalender.js';
 import { renderKoerper } from './koerper.js';
 import { openRun } from './lauf.js';
-import { renderTraining } from './training.js';
-import { renderVerlauf } from './verlauf.js';
+import { tagAuffrischen } from './tag.js';
 import { renderZiel } from './ziel.js';
 
-export const VIEWS = ['heute', 'training', 'koerper', 'ziel', 'verlauf'];
-export const R_ = { openDays: new Set(), wk: 0, view: 'heute', train: 'umfang', verlaufFilter: 'Alle', zielSel: null, strecke: null, rpSel: null };
-export function go(v) {
-  if (!VIEWS.includes(v)) v = 'heute';
-  R_.view = v;
+export const VIEWS = ['heute', 'kalender', 'analyse', 'koerper', 'ziel'];
+const FRUEHER = { training: 'analyse', verlauf: 'analyse' };   // Namen bis Version 16, falls jemand einen alten Link öffnet
+export const bereich = (v) => (VIEWS.includes(v) ? v : FRUEHER[v] || null);
+export const R_ = { openDays: new Set(), wk: 0, view: 'heute', train: 'umfang', lauf: { filter: 'Alle' }, zielSel: null, strecke: null, rpSel: null, kal: { anker: null, tag: null, mehr: 0 } };
+// Zurück-Taste: Vom gewählten Bereich geht es zu „Heute“, von dort aus der App hinaus
+let unten = false;
+export function go(v, still) {
+  if (v === 'verlauf') R_.train = 'laeufe';
+  v = bereich(v) || 'heute';
+  const neu = v !== R_.view; R_.view = v;
   VIEWS.forEach((n) => $('#v-' + n).classList.toggle('on', n === v));
   $$('.nav [data-go]').forEach((b) => { if (b.dataset.go === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  if (location.hash !== '#' + v) history.replaceState(history.state, '', '#' + v);
-  render();
+  if (!still && location.hash !== '#' + v) {
+    const st = history.state || {}, unter = v !== 'heute' || st.unter ? 1 : 0;
+    if (neu && !st.unter && !st.sheet && v !== 'heute') history.pushState({ unter }, '', '#' + v); else history.replaceState({ unter }, '', '#' + v);
+    if (unter) unten = true;
+  }
+  if (neu && v === 'kalender') R_.kal.form = null;
   window.scrollTo(0, 0);
+  render();
 }
-$$('.nav [data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
-$('#fab').addEventListener('click', () => openRun(null));
+// Tippen auf einen Bereich: eine offene Detailspalte schließt dabei. Noch einmal auf denselben Bereich führt an seinen Anfang.
+export function geh(v) {
+  if (v === R_.view && !B.offen) { if (v === 'kalender') R_.kal = { ...R_.kal, anker: null, tag: null, mehr: 0 }; R_.wk = 0; render(); window.scrollTo(0, 0); return; }
+  statt(() => { if (v === R_.view) { closeSheet(B.offen); return; } if (B.offen) closeSheet(B.offen, true, true); go(v); });
+}
+$$('.nav [data-go]').forEach((b) => b.addEventListener('click', () => geh(b.dataset.go)));
+$('#nav-daten').addEventListener('click', () => statt(openData));
+document.addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('.laufneu'); if (b) statt(() => openRun(null)); });
+window.addEventListener('popstate', () => {
+  if (zurueckImBogen()) return;
+  const hash = location.hash.slice(1); if (hash.startsWith('import=')) return;
+  const v = bereich(hash) || 'heute', st = history.state || {};
+  if (v !== R_.view) { if (!st.unter) unten = false; go(v, true); } else if (!st.unter && unten) { unten = false; history.back(); }   // zweimal „Heute“ übereinander: gleich weiter
+});
 
+// Der Tastaturfokus übersteht das Neuzeichnen: gemerkt wird, was das Element ist, nicht das Element selbst
+const merkmal = (e) => e.dataset.fk || e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 80);
+export function fokusMerken() {
+  const e = document.activeElement; if (!e || e === document.body || !e.closest('.view, .nav')) return null;
+  const k = merkmal(e), gleiche = $$(e.tagName, e.closest('.view, .nav')).filter((x) => merkmal(x) === k);
+  return { tag: e.tagName, k, n: gleiche.indexOf(e), wo: e.closest('.view') ? '.view.on' : '.nav' };
+}
+export function fokusZurueck(f) {
+  if (!f) return; const e = document.activeElement; if (e && e !== document.body && e.isConnected && merkmal(e) === f.k) return;
+  const X = $$(f.wo + ' ' + f.tag).filter((x) => merkmal(x) === f.k), z = X[f.n] || X[0]; if (z) z.focus({ preventScroll: true });
+}
 export function render() {
-  const v = R_.view;
-  $('#fab').hidden = !!Z.gesperrt;
+  const v = R_.view, f = fokusMerken();
+  document.body.classList.toggle('gesperrt', !!Z.gesperrt);
   if (Z.gesperrt) { renderGesperrt(v); return; }
   const R = runs();
   try {
     if (v === 'heute') renderHeute(R);
-    else if (v === 'training') renderTraining(R);
+    else if (v === 'kalender') renderKalender(R);
+    else if (v === 'analyse') renderAnalyse(R);
     else if (v === 'koerper') renderKoerper(R);
-    else if (v === 'ziel') renderZiel(R);
-    else renderVerlauf(R);
+    else renderZiel(R);
   } catch (e) { console.error(e); $('#v-' + v).replaceChildren(h('div', { class: 'screen' }, h('p', { class: 'empty', text: 'Beim Anzeigen ist ein Fehler aufgetreten: ' + e.message }))); }
+  fokusZurueck(f);
 }
+// Daten haben sich geändert: sofort zeichnen, außer ein Dialog verdeckt den Bereich. Die Detailspalte zeichnet sich mit.
+export function neuZeichnen() { if (B.offen && B.modal) B.stale = true; else render(); tagAuffrischen(); }
 // Speicher unlesbar: nichts überschreiben, erst sichern lassen
 function renderGesperrt(v) {
   const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Deine Daten lassen sich nicht lesen' })),
@@ -60,8 +98,9 @@ let dayShown = todayIso();
 export function checkDay() {
   const t = todayIso(); if (t === dayShown) return false;
   if (R_.wk) R_.wk -= Math.round((+parse(monday(t)) - +parse(monday(dayShown))) / (7 * DAY));
+  if (R_.kal.anker === monday(dayShown)) R_.kal.anker = monday(t);
   dayShown = t;
-  if (B.offen) B.stale = true; else render();
+  neuZeichnen();
   return true;
 }
 setInterval(checkDay, 20000);

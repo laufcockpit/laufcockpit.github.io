@@ -2,19 +2,19 @@
 import { addDays, DAY, dShort, monday, parse, TAGE, todayIso, WTAG } from '../datum.js';
 import { dayEq, setzeTag, textAm, wochenplan } from '../modell.js';
 import { save } from '../store.js';
-import { ask, B, basis, closeSheet, isDirty, openSheet, setBasis, wahlEl } from './bogen.js';
+import { ask, basis, closeSheet, isDirty, openSheet, setBasis, statt, wahlEl } from './bogen.js';
 import { $, $$, h, toast } from './dom.js';
-import { weekNav, WK_MAX } from './heute.js';
-import { render } from './rahmen.js';
+import { weekNav } from './heute.js';
+import { neuZeichnen } from './rahmen.js';
 
 let planWeek = null, planStand = {}, planWahl = {};   // planStand: Tage beim Öffnen; planWahl: Entscheidung bei Konflikten
 const growTa = (el) => { el.style.height = 'auto'; el.style.height = Math.max(64, el.scrollHeight + 3) + 'px'; };
-export function openPlan(mo) { planWeek = mo; fillPlan(); openSheet($('#s-plan')); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); }
+export function openPlan(mo) { statt(() => { planWeek = mo; fillPlan(); openSheet($('#s-plan')); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); }); }
 function fillPlan() {
   const cur = monday(todayIso()), off = Math.round((+parse(planWeek) - +parse(cur)) / (7 * DAY));
   const los = (d) => { planWeek = addDays(planWeek, d); fillPlan(); requestAnimationFrame(() => $$('.pdtl').forEach(growTa)); };
-  const sw = (d) => { if (!isDirty($('#s-plan'))) { los(d); return; } ask($('#s-plan'), 'Diese Woche hat ungespeicherte Änderungen.', [['Speichern und wechseln', '', () => { if (savePlan()) { toast('Plan gespeichert'); B.stale = true; los(d); } }], ['Verwerfen', 'danger', () => los(d)], ['Hier bleiben', 'sec']]); };
-  $('#p-week').replaceChildren(weekNav(off, planWeek, () => sw(-7), () => sw(7), off > -52, off < WK_MAX, null));
+  const sw = (d) => { if (!isDirty($('#s-plan'))) { los(d); return; } ask($('#s-plan'), 'Diese Woche hat ungespeicherte Änderungen.', [['Speichern und wechseln', '', () => { if (savePlan()) { toast('Plan gespeichert'); neuZeichnen(); los(d); } }], ['Verwerfen', 'danger', () => los(d)], ['Hier bleiben', 'sec']]); };
+  $('#p-week').replaceChildren(weekNav(off, planWeek, () => sw(-7), () => sw(7), off > -520, off < 520, null));
   const { tage: p, details: dt, kurz: kk } = wochenplan(planWeek), lang = (x, n) => String(Math.max(n, (x || '').length));
   planStand = {}; planWahl = {}; TAGE.forEach((k, i) => { planStand[k] = textAm(addDays(planWeek, i)); }); $('#p-err').textContent = '';
   $('#p-days').replaceChildren(...TAGE.map((k, i) => {
@@ -51,5 +51,5 @@ function savePlan() {
 $('#f-plan').addEventListener('submit', (e) => {
   e.preventDefault();
   if (!savePlan()) return;
-  closeSheet($('#s-plan')); toast('Plan gespeichert'); render();
+  closeSheet($('#s-plan')); toast('Plan gespeichert'); neuZeichnen();
 });

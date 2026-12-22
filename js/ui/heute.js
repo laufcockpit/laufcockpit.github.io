@@ -1,33 +1,30 @@
 /* Bereich Heute: Wochenbahn, Tagesplan, Kennzahlen. */
 import { addDays, DAY, de, dLong, dShort, dur, FERSE, isoWeek, MON, monday, pace, parse, plural, TAGE, TAGN, todayIso, TYPC, typKey, WTAG } from '../datum.js';
-import { einheitenAm, gymAm, istErledigt, konfliktAm, kurzVon, laufGeplant, loeseKonflikt, setzeErledigt, wochenplan } from '../modell.js';
+import { einheitenAm, gymAm, heimRoh, heimTag, istErledigt, konfliktAm, kurzVon, laufGeplant, loeseKonflikt, wochenplan } from '../modell.js';
 import { firstPred, nextGoal, predict, runTitle, streak, verdict, weeks, weeksLeft } from '../rechnen.js';
 import { save, store, Z } from '../store.js';
-import { backupSpeichern, dataBtn, openData } from './daten.js';
+import { backupSpeichern, dataBtn, laufBtn, openData } from './daten.js';
 import { $, h, icon, tag, toast, topbar, typDot } from './dom.js';
 import { ernCard, ernLine } from './ernaehrung.js';
-import { openDetail, openRun, runRow } from './lauf.js';
+import { openRun, runRow } from './lauf.js';
 import { openPlan } from './plan.js';
-import { checkDay, go, R_, render } from './rahmen.js';
+import { go, neuZeichnen, R_, render } from './rahmen.js';
+import { abhaken, openDetail } from './tag.js';
 
-function gymToggle(u) {
-  if (checkDay()) { toast('Ein neuer Tag hat begonnen, die Anzeige ist aktualisiert.'); return; }
-  setzeErledigt(u, !istErledigt(u));
-  if (save()) render();
-}
 function gymRow(u) {
   const on = istErledigt(u), e = kurzVon(u);
-  return h('button', { class: 'gchk' + (on ? ' on' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), onclick: () => gymToggle(u) },
+  return h('button', { class: 'gchk' + (on ? ' on' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), onclick: () => abhaken(u) },
     h('span', { class: 'gbox' }, icon('haken')), h('span', { class: 'gl', text: e.label + (e.dur ? ' ' + e.dur : '') }), h('span', { class: 'gs', text: on ? 'erledigt' : 'abhaken' }));
 }
 const kurzEl = (U) => { const E = U.map(kurzVon).filter((e) => e.label); return E.length ? h('span', { class: 'kz' }, E.map((e) => h('span', { class: 'ke' }, h('b', { text: e.label }), e.dur ? h('small', { text: e.dur }) : null))) : null; };
 const SYMBOL = { lauf: 'run', gym: 'gym', ruhe: 'moon', notiz: 'moon', sonst: 'koerper' };
 // Der Wochenplan wurde auf einem Gerät mit alter Version geändert, während der Tag hier schon eigene Einheiten hat
-function konfliktBox(day) {
+export function konfliktBox(day) {
   const v = konfliktAm(day); if (!v) return null;
-  const nimm = (meine) => { loeseKonflikt(day, meine); if (save()) { toast(meine ? 'Deine Fassung bleibt' : 'Andere Fassung übernommen'); render(); } };
+  const v2 = heimRoh(day).some((u) => !u.weg && u.datum !== day) || einheitenAm(day).some((u) => heimTag(u) !== day) ? h('p', { class: 'hint', text: 'Verschobene Einheiten bleiben in beiden Fällen an ihrem Tag.' }) : null;
+  const nimm = (meine) => { loeseKonflikt(day, meine); if (save()) { toast(meine ? 'Deine Fassung bleibt' : 'Andere Fassung übernommen'); neuZeichnen(); } };
   return h('div', { class: 'konflikt' }, h('p', null, 'Auf einem anderen Gerät steht für diesen Tag: ', h('b', { text: v.t || v.z || (v.d ? 'nur Details' : 'nichts geplant') }), v.d ? h('span', { class: 'kd', text: v.d }) : null),
-    h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(true) }, 'Behalten'), h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(false) }, 'Andere nehmen')));
+    v2, h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(true) }, 'Behalten'), h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(false) }, 'Andere nehmen')));
 }
 // Einmaliger Hinweis nach dem Update auf Version 16, bevor sich am Plan etwas ändert
 const HINWEIS_KEY = 'laufcockpit.hinweis';
@@ -65,7 +62,7 @@ export function renderHeute(R) {
   if (off >= 0) for (let i = Math.max(di, 0); i < 7; i++) { if (laufGeplant(D[i]) && !wk.some((r) => r.datum === D[i])) { next = { i, p: plan[TAGE[i]] || kurzVon(einheitenAm(D[i]).find((u) => u.art === 'lauf')).label }; break; } }
 
   const root = h('div', { class: 'screen' });
-  root.append(topbar('heute', 'Heute', dLong(t) + ', Woche ' + isoWeek(t), dataBtn()));
+  root.append(topbar('heute', 'Heute', dLong(t) + ', Woche ' + isoWeek(t), laufBtn(), dataBtn()));
 
   const hw = hinweis16(); if (hw) root.append(hw);
 
@@ -91,7 +88,7 @@ export function renderHeute(R) {
     let cls = 'lane', content;
     if (dr.length) {
       const k = dr.reduce((a, r) => a + (r.km || 0), 0), main = dr.slice().sort((a, b2) => (b2.km || 0) - (a.km || 0))[0];
-      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv', text: de(k, k >= 10 ? 0 : 1) }), kz, gb];
+      content = [h('span', { class: 'dn', text: TAGN[i] }), h('span', { class: 'kv' }, icon('run', 'ic'), de(k, k >= 10 ? 0 : 1)), kz, gb];
       lanes.append(h('button', { class: 'lane run' + (isToday ? ' today' : ''), type: 'button', style: '--i:' + (li++) + ';--c:' + TYPC[typKey(main.typ)], 'aria-label': TAGN[i] + ': ' + runTitle(main) + ', ' + de(k, 1) + ' km' + (gb ? ', Gym erledigt' : ''), onclick: () => openDetail(main.id) }, content));
       continue;
     }
@@ -153,8 +150,8 @@ export function renderHeute(R) {
     g && pred ? h('span', { class: 'd' }, tag(verdict(pred, g, weeksLeft(g)).txt, verdict(pred, g, weeksLeft(g)).cls)) : h('span', { class: 'd', text: pred ? 'Schätzung heute' : 'Noch keine Schätzung' }));
   if (g && pred) { const p0 = firstPred(R, gKm); if (p0 && p0.t > g.zielzeit_s) sZ.append(goalBar(p0, pred, g, true)); }
   const sF = h('button', { class: 'stat', type: 'button', onclick: () => go('koerper') }, h('span', { class: 'k', text: 'Ferse' }), st.total ? h('span', { class: 'v' }, String(st.n), h('small', { text: st.n === 1 ? 'Lauf' : 'Läufe' })) : h('span', { class: 'v', text: '–' }), h('span', { class: 'd', text: st.total ? 'in Folge ohne deutliches Signal' : 'Noch keine Einträge' }), st.total ? fersenStrip(R, 14) : null);
-  const sS = h('button', { class: 'stat', type: 'button', onclick: () => { R_.train = 'quali'; go('training'); } }, h('span', { class: 'k', text: 'Schwellentempo' }), h('span', { class: 'v' }, lt ? pace(lt.kern_pace_s) : '–', lt ? h('small', { text: '/km' }) : null), h('span', { class: 'd', text: lt ? dShort(lt.datum) + ', ' + (lt.kern || '') : 'Noch keine Schwelle' }));
-  const sU = h('button', { class: 'stat', type: 'button', onclick: () => { R_.train = 'umfang'; go('training'); } }, h('span', { class: 'k', text: 'Vier-Wochen-Schnitt' }), h('span', { class: 'v' }, de(avg4, 1), h('small', { text: 'km/Woche' })), h('span', { class: 'd', text: R.length ? 'Obergrenze nächste Woche ' + de(Math.max(ckm, W[3] ? W[3].km : 0) * 1.1, 0) + ' km' : 'Noch keine Läufe' }));
+  const sS = h('button', { class: 'stat', type: 'button', onclick: () => { R_.train = 'quali'; go('analyse'); } }, h('span', { class: 'k', text: 'Schwellentempo' }), h('span', { class: 'v' }, lt ? pace(lt.kern_pace_s) : '–', lt ? h('small', { text: '/km' }) : null), h('span', { class: 'd', text: lt ? dShort(lt.datum) + ', ' + (lt.kern || '') : 'Noch keine Schwelle' }));
+  const sU = h('button', { class: 'stat', type: 'button', onclick: () => { R_.train = 'umfang'; go('analyse'); } }, h('span', { class: 'k', text: 'Vier-Wochen-Schnitt' }), h('span', { class: 'v' }, de(avg4, 1), h('small', { text: 'km/Woche' })), h('span', { class: 'd', text: R.length ? 'Obergrenze nächste Woche ' + de(Math.max(ckm, W[3] ? W[3].km : 0) * 1.1, 0) + ' km' : 'Noch keine Läufe' }));
   root.append(h('div', { class: 'grid2' }, sZ, sF, sS, sU));
 
   // Zuletzt

@@ -1,5 +1,6 @@
 """Datensicherheit: Import, Plan-Editor, Dialoge, Speicher. Nur erfundene Daten.
-Aufruf im Repo: python3 tests/test_sicherheit.py   (braucht python-playwright mit Chromium)"""
+Aufruf im Repo: python3 tests/test_sicherheit.py   (braucht python-playwright mit Chromium)
+BREITE=1280 davor prüft dasselbe mit der Detailspalte statt mit Dialogen."""
 import base64, datetime as dt, functools, http.server, json, os, sys, tempfile, threading, traceback
 from playwright.sync_api import sync_playwright
 
@@ -11,6 +12,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/'
 MO = '2031-03-03'   # erfundene Woche
 NOW = dt.datetime(2031, 3, 5, 12, 0)
+BREITE = int(os.environ.get('BREITE', 1100)); SPALTE = BREITE >= 1200
 KEY, META = 'laufcockpit.v1', 'laufcockpit.sync.meta'
 
 def code(o): return 'LC1.' + base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
@@ -19,7 +21,7 @@ VOLL = {'tage': {k: 'Locker ' + k for k in ['mo', 'di', 'mi', 'do', 'fr', 'sa', 
 
 class App:
     def __init__(s, br, daten=None, roh=None, meta=None, **ctx):
-        s.ctx = br.new_context(viewport={'width': 1280, 'height': 900}, locale='de-DE', **ctx); s.err = []
+        s.ctx = br.new_context(viewport={'width': BREITE, 'height': 900}, locale='de-DE', **ctx); s.ctx.set_default_timeout(6000); s.err = []
         s.ctx.route('**/fonts.g*/**', lambda r: r.abort())
         s.p = s.seite(erst=(roh if roh is not None else json.dumps(daten) if daten else None, json.dumps(meta) if meta else None))
     def seite(s, erst=None, url=URL):
@@ -35,10 +37,13 @@ class App:
     def gym(s, mo=MO): return s.p.evaluate('m=>Object.fromEntries([0,1,2,3,4,5,6].map(i=>new Date(Date.parse(m)+i*864e5).toISOString().slice(0,10)).map(d=>[d,__lc.einheitenAm(d).filter(u=>u.art==="gym").map(u=>[u.kurz||u.titel,__lc.istErledigt(u)])]).filter(x=>x[1].length))', mo)
     def ruhe(s, p=None): (p or s.p).clock.run_for(600); (p or s.p).wait_for_timeout(60); (p or s.p).clock.run_for(600)
     def imp(s, o, p=None):
-        p = p or s.p; p.click('.view.on .iconbtn'); p.click('#m-import'); s.ruhe(p)
+        p = p or s.p; p.click('#nav-daten'); p.click('#m-import'); s.ruhe(p)
         p.fill('#i-code', o if isinstance(o, str) else code(o)); s.ruhe(p)
     def ok(s): s.p.click('#i-apply'); s.ruhe()
-    def plan(s, p=None): (p or s.p).click('text=Plan bearbeiten'); s.ruhe(p)
+    def tag(s, D, p=None):   # Tag im Kalender öffnen
+        p = p or s.p; p.click('[data-go=kalender]'); s.ruhe(p); p.click(f'.kt[data-tag="{D}"]', position={'x': 60, 'y': 8}); s.ruhe(p)
+    def plan(s, p=None, mo=MO): p = p or s.p; p.click('[data-go=kalender]'); s.ruhe(p); p.click(f'[data-fk="ks-{mo}"]'); s.ruhe(p); p.click('#s-tag >> text=Plan bearbeiten'); s.ruhe(p)
+    def verlauf(s, p=None): p = p or s.p; p.click('[data-go=analyse]'); s.ruhe(p); p.click('.seg >> text=Läufe'); p.click('.view.on .list .row'); s.ruhe(p); p.click('#s-tag >> text=/^(Lauf )?[Bb]earbeiten$/'); s.ruhe(p)
 
 T = []
 def test(f): T.append(f); return f
@@ -87,16 +92,16 @@ def editor_zwei_fenster(br):
 @test
 def lauf_zwei_fenster(br):
     a = App(br, leer(laeufe={'x': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 8.004, 'dauer_s': 3000, 'zukunft': [1]}}))
-    def auf(p): p.click('[data-go=verlauf]'); p.click('.view.on .list .row'); p.click('#d-edit'); a.ruhe(p)
-    b = a.seite(); auf(a.p); auf(b)
+    b = a.seite(); a.verlauf(); a.verlauf(b)
     b.fill('#r-notiz', 'aus B'); b.click('#f-run [type=submit]'); a.ruhe(b); a.ruhe()
     a.p.fill('#r-hf', '140'); a.p.click('#f-run [type=submit]'); a.ruhe()
     r = a.st()['laeufe']['x']; r.pop('geaendert'); gl(r, {'datum': '2031-03-04', 'typ': 'Locker', 'km': 8.004, 'dauer_s': 3000, 'zukunft': [1], 'notiz': 'aus B', 'hf': 140}); return a
 @test
 def rueckfrage_vor_verwerfen(br):
     a = App(br, leer(plan={MO: VOLL})); p = a.p; a.plan(); p.fill('#p-mo', 'Entwurf')
-    for wie in ('klick', 'x', 'esc', 'esc', 'zurueck'):
+    for wie in ('bereich' if SPALTE else 'klick', 'x', 'esc', 'esc', 'zurueck'):
         if wie == 'klick': p.mouse.click(5, 450)
+        elif wie == 'bereich': p.click('[data-go=ziel]')
         elif wie == 'x': p.click('#s-plan [data-close]')
         elif wie == 'esc': p.keyboard.press('Escape')
         else: p.evaluate('history.back()'); p.wait_for_timeout(100)
@@ -105,7 +110,7 @@ def rueckfrage_vor_verwerfen(br):
     p.click('#s-plan [aria-label="Nächste Woche"]'); p.click('text=Hier bleiben'); gl(p.input_value('#p-mo'), 'Entwurf')
     p.click('#s-plan [aria-label="Nächste Woche"]'); p.click('text=Speichern und wechseln'); gl(p.input_value('#p-mo'), ''); gl(a.wo()['tage']['mo'], 'Entwurf')
     p.keyboard.press('Escape'); a.ruhe(); assert not p.locator('#s-plan[open]').count()
-    p.click('#fab'); p.fill('#r-km', '5'); p.mouse.click(5, 450); p.click('text=Verwerfen'); a.ruhe(); assert not p.locator('dialog[open]').count(); return a
+    p.click('.view.on .laufneu'); p.fill('#r-km', '5'); p.click('#s-run [data-close]'); p.click('text=Verwerfen'); a.ruhe(); assert not p.locator('dialog[open]').count(); return a
 @test
 def laeufe_ohne_id(br):
     a = App(br, leer(laeufe={'2031-03-04': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 5, 'dauer_s': 1800, 'notiz': 'meine'}}))
@@ -121,7 +126,7 @@ def ziel_ohne_rennplan(br):
 def speicher_unlesbar(br):
     roh = '{"v":1,"laeufe":{"a":{"dat'; m = {'h': {'l:a': 'x'}, 'ts': {'l:a': 5}, 'dead': {}}
     a = App(br, roh=roh, meta=m); p = a.p
-    assert 'lassen sich nicht lesen' in p.inner_text('.view.on'); assert not p.is_visible('#fab')
+    assert 'lassen sich nicht lesen' in p.inner_text('.view.on'); assert not p.locator('.laufneu:visible').count()
     p.evaluate('__lc.save()'); gl(p.evaluate('k=>localStorage.getItem(k)', KEY), roh); gl(p.evaluate('k=>JSON.parse(localStorage.getItem(k)).dead', META), {})
     with p.expect_download() as d: p.click('text=Datei sichern')
     gl(open(d.value.path()).read(), roh)
@@ -133,21 +138,21 @@ def speicher_fehlt_verteilt_keine_loeschungen(br):
 def unbekannte_felder_bleiben(br):
     d = leer(plan={MO: {**VOLL, 'neu': 7}}, einst={'u-1': {'v': 2}, 'gym-' + MO: {'di': ['push']}}, laeufe={'x': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 8, 'dauer_s': 3000, 'ort': 'draußen', 'orte': ['a']}}, spaeter={'a': 1})
     a = App(br, d); a.plan(); a.p.fill('#p-mo', 'X'); a.p.click('#f-plan [type=submit]'); a.ruhe(); s = a.st(); gl((s['plan'][MO]['neu'], s['spaeter'], s['einst']['u-1']), (7, {'a': 1}, {'v': 2}))
-    a.p.click('.view.on .iconbtn')
+    a.p.click('#nav-daten')
     with a.p.expect_download() as dl: a.p.click('#m-backup')
     f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False); f.write(open(dl.value.path()).read()); f.close()
-    b = App(br, leer()); b.p.click('.view.on .iconbtn'); b.p.set_input_files('#m-file', f.name); b.p.wait_for_timeout(150); b.ruhe(); b.ok(); os.unlink(f.name)
+    b = App(br, leer()); b.p.click('#nav-daten'); b.p.set_input_files('#m-file', f.name); b.p.wait_for_timeout(150); b.ruhe(); b.ok(); os.unlink(f.name)
     t = b.st(); [gl(t[k], s[k], k) for k in ('laeufe', 'plan', 'einst')]; gl(b.wo(), a.wo()); gl(b.wo()['tage']['mo'], 'X'); a.err += b.err; return a
 @test
 def backup_im_alten_format(br):
     a = App(br, leer(einst={'gym-' + MO: {'di': ['pull']}})); f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
     json.dump({'app': 'laufcockpit', 'version': 1, 'laeufe': {'a': {'datum': '2031-02-04', 'typ': 'Long', 'km': 12, 'dauer_s': 4800, 'ort': 'Band'}}, 'ziele': {}, 'plan': {MO: VOLL}, 'einst': {'gym-' + MO: {'di': ['push']}}}, f); f.close()
-    a.p.click('.view.on .iconbtn'); a.p.set_input_files('#m-file', f.name); a.p.wait_for_timeout(150); a.ruhe(); a.ok(); os.unlink(f.name); s = a.st()
+    a.p.click('#nav-daten'); a.p.set_input_files('#m-file', f.name); a.p.wait_for_timeout(150); a.ruhe(); a.ok(); os.unlink(f.name); s = a.st()
     gl(s['plan'][MO], VOLL); gl(sorted(s['einst']['gym-' + MO]['di']), ['pull', 'push']); gl(s['laeufe']['a']['km'], 12); return a
 @test
 def einfuegen_knopf(br):
     a = App(br, leer(), permissions=['clipboard-read', 'clipboard-write']); a.p.evaluate('c=>navigator.clipboard.writeText(c)', code({'plan': {MO: VOLL}}))
-    a.p.click('.view.on .iconbtn'); a.p.click('#m-import'); a.ruhe(); a.p.click('#i-paste-btn'); a.p.wait_for_timeout(100); a.ok(); gl(a.wo(), VOLL)
+    a.p.click('#nav-daten'); a.p.click('#m-import'); a.ruhe(); a.p.click('#i-paste-btn'); a.p.wait_for_timeout(100); a.ok(); gl(a.wo(), VOLL)
     gl(a.p.evaluate('()=>{const i=[...document.querySelectorAll("[id]")].map(e=>e.id);return i.filter((x,n)=>i.indexOf(x)!==n)}'), [], 'doppelte IDs'); return a
 @test
 def zeiten(br):
@@ -157,27 +162,27 @@ def zeiten(br):
     assert '1:35:00' in a.p.inner_text('#g-hint'); a.p.click('#f-goal [type=submit]'); a.ruhe(); gl(list(a.st()['ziele'].values())[0]['zielzeit_s'], 5700); return a
 @test
 def lauf_formular_prueft(br):
-    a = App(br, leer()); p = a.p; p.click('#fab'); a.ruhe(); p.fill('#r-km', '10'); p.fill('#r-dauer', '7041'); p.click('#f-run [type=submit]'); assert p.inner_text('#r-err')
+    a = App(br, leer()); p = a.p; p.click('.view.on .laufneu'); a.ruhe(); p.fill('#r-km', '10'); p.fill('#r-dauer', '7041'); p.click('#f-run [type=submit]'); assert p.inner_text('#r-err')
     p.fill('#r-dauer', '55:00'); p.fill('#r-datum', '2031-03-20'); p.click('#f-run [type=submit]'); assert 'Zukunft' in p.inner_text('#r-err')
-    p.fill('#r-datum', '2031-03-05'); p.click('#f-run [type=submit]'); a.ruhe(); r = a.st()['laeufe']['2031-03-05']; gl((r['km'], r['dauer_s'], r['ort'], r['typ']), (10, 3300, 'draußen', 'Locker')); return a
+    p.fill('#r-datum', '2031-03-05'); p.click('#f-run [type=submit]'); a.ruhe(); r = list(a.st()['laeufe'].values())[0]; assert list(a.st()['laeufe'])[0].startswith('2031-03-05-h'); gl((r['km'], r['dauer_s'], r['ort'], r['typ']), (10, 3300, 'draußen', 'Locker')); return a
 @test
 def mitternacht(br):
     a = App(br, leer(plan={MO: {'tage': {'mi': 'Gym Push', 'do': 'Gym Pull'}, 'kurz': {'mi': 'Push', 'do': 'Pull'}}})); p = a.p
     assert 'Mittwoch' in p.inner_text('.view.on .topbar'); p.clock.run_for(12 * 3600 * 1000 + 30000); assert 'Donnerstag' in p.inner_text('.view.on .topbar')
-    p.locator('.view.on .gchk').first.click(); gl(a.gym()['2031-03-06'], [['Pull', True]]); gl(a.gym()['2031-03-05'], [['Push', False]])
-    p.clock.run_for(4 * 24 * 3600 * 1000); assert 'Montag' in p.inner_text('.view.on .topbar') and '10. bis 16.' in p.inner_text('.weeknav'); return a
+    p.click('.view.on .gchk'); gl(a.gym()['2031-03-06'], [['Pull', True]]); gl(a.gym()['2031-03-05'], [['Push', False]])
+    p.clock.run_for(4 * 24 * 3600 * 1000); assert 'Montag' in p.inner_text('.view.on .topbar'); p.click('[data-go=kalender]'); gl(p.get_attribute('.kw.jetzt', 'data-woche'), '2031-03-10'); return a
 @test
 def import_prueft_werte(br):
     a = App(br, leer()); a.imp({'laeufe': [{'id': 'a', 'datum': '2031-13-45', 'typ': 'Locker', 'km': 5}, {'id': 'b', 'datum': '2031-02-30', 'typ': 'Locker', 'km': 5}, {'id': 'c', 'datum': '2031-03-04', 'typ': 'Locker', 'km': 5, 'dauer_s': 1800, 'hf': 900}, {'id': 'd', 'datum': '2031-03-04', 'typ': 'Locker', 'km': 50, 'dauer_s': 60}, None], 'ziele': 'quatsch', 'plan': {'2031-99-01': {'tage': {'mo': 'x'}}}})
     t = a.p.inner_text('#i-list'); assert 'Wird nicht übernommen' in t and 'Ø Puls' in t, t
     a.ok(); s = a.st(); gl((list(s['laeufe']), 'hf' in s['laeufe']['c'], s['plan']), (['c'], False, {}))
-    for v in ('training', 'koerper', 'ziel', 'verlauf', 'heute'): a.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on')
-    for c in ('null', '[]', '5', '{"laeufe":5}'): a.p.click('.view.on .iconbtn'); a.p.click('#m-import'); a.ruhe(); a.p.fill('#i-code', 'LC1.' + base64.urlsafe_b64encode(c.encode()).decode()); a.ruhe(); assert a.p.inner_text('#i-err') and a.p.is_disabled('#i-apply'), c; a.p.keyboard.press('Escape'); a.ruhe()
+    for v in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): a.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on')
+    for c in ('null', '[]', '5', '{"laeufe":5}'): a.p.click('#nav-daten'); a.p.click('#m-import'); a.ruhe(); a.p.fill('#i-code', 'LC1.' + base64.urlsafe_b64encode(c.encode()).decode()); a.ruhe(); assert a.p.inner_text('#i-err') and a.p.is_disabled('#i-apply'), c; a.p.keyboard.press('Escape'); a.ruhe()
     return a
 @test
 def altes_ungueltiges_datum_und_link(br):
     a = App(br, leer(laeufe={'k': {'datum': '2031-13-45', 'typ': 'Locker', 'km': 5}, 'g': {'datum': '2031-03-04', 'typ': 'Locker', 'km': 5, 'dauer_s': 1800}}))
-    for v in ('training', 'koerper', 'ziel', 'verlauf', 'heute'): a.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on'), v
+    for v in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): a.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on'), v
     a.p.evaluate('__lc.save()'); assert 'k' in a.st()['laeufe']
     q = a.seite(url=URL + '#import=%'); a.ruhe(q); assert q.inner_text('.view.on') and 'Kein Import-Code' in q.inner_text('#i-err'); return a
 
@@ -201,7 +206,7 @@ def leerer_tag_im_code_wird_gemeldet(br):
     a.ok(); s = a.st(); w = a.wo()['tage']; gl((w['di'], w['fr'], s['einst']['gym-' + MO]), ('Locker di', 'Frei', {'mo': ['push']})); return a
 @test
 def alte_fehlzeit_heilt(br):
-    a = App(br, leer(laeufe={'x': {'datum': '2031-03-04', 'typ': 'Long', 'km': 15, 'dauer_s': 95}})); p = a.p; p.click('[data-go=verlauf]'); p.click('.view.on .list .row'); p.click('#d-edit'); a.ruhe()
+    a = App(br, leer(laeufe={'x': {'datum': '2031-03-04', 'typ': 'Long', 'km': 15, 'dauer_s': 95}})); p = a.p; a.verlauf()
     p.click('#f-run [type=submit]'); a.ruhe(); gl(a.st()['laeufe']['x']['dauer_s'], 5700); return a
 @test
 def konfliktwahl_gilt_nur_fuer_gezeigten_stand(br):

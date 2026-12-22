@@ -3,7 +3,8 @@ import { addDays, DAY, de, dFull, dShort, dur, isDate, iso, MON, monday, num, pa
 import { goals } from '../modell.js';
 import { firstPred, nextGoal, peakKm, predict, segPts, signM, verdict, weeks, weeksLeft } from '../rechnen.js';
 import { save, store } from '../store.js';
-import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis } from './bogen.js';
+import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, statt } from './bogen.js';
+import { dataBtn } from './daten.js';
 import { $, drawLine, h, icon, measure, s, tag, toast, topbar } from './dom.js';
 import { goalBar } from './heute.js';
 import { hintTxt } from './lauf.js';
@@ -76,7 +77,7 @@ export function renderZiel(R) {
   const Z = goals();
   if (!R_.zielSel || !store.ziele[R_.zielSel]) R_.zielSel = (nextGoal() || Z[Z.length - 1] || {}).id || null;
   const g = R_.zielSel ? { ...store.ziele[R_.zielSel], id: R_.zielSel } : null;
-  root.append(topbar('ziel', 'Ziel', g ? g.name + ', ' + dFull(g.datum) : 'Noch kein Wettkampf eingetragen', h('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Wettkampf hinzufügen', onclick: () => openGoal(null) }, icon('plus'))));
+  root.append(topbar('ziel', 'Ziel', g ? g.name + ', ' + dFull(g.datum) : 'Noch kein Wettkampf eingetragen', h('button', { class: 'btn sec', type: 'button', onclick: () => openGoal(null) }, icon('plus'), 'Wettkampf'), dataBtn()));
   if (Z.length > 1) root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Wettkampf' }, Z.map((z) => h('button', { type: 'button', 'aria-pressed': String(z.id === R_.zielSel), onclick: () => { R_.zielSel = z.id; render(); } }, z.name))));
 
   if (!g) {
@@ -184,7 +185,8 @@ function chartPfad(host, txt, ro, R, g, wl) {
 let editGoal = null, goalZt = null;
 const fg = $('#f-goal');
 $('[data-chips="dist"]', fg).addEventListener('change', () => { $('#g-km-f').hidden = chipsGet('dist', fg) !== 'x'; });
-function openGoal(g) {
+function openGoal(g) { statt(() => oeffne(g)); }
+function oeffne(g) {
   editGoal = g ? g.id : null; goalZt = g ? g.zielzeit_s : null;
   $('#s-goal-t').textContent = g ? 'Wettkampf bearbeiten' : 'Wettkampf hinzufügen';
   $('#g-name').value = g ? g.name : ''; $('#g-datum').value = g ? g.datum : '';
@@ -214,7 +216,7 @@ fg.addEventListener('submit', (e) => {
   store.ziele[id] = { ...(alt || {}), distanz_km: dist };
   if (neu('g-zeit') || (alt.zielzeit_s === goalZt && Math.abs(zt - goalZt) > 1)) store.ziele[id].zielzeit_s = zt;
   if (neu('g-name')) store.ziele[id].name = name; if (neu('g-datum')) store.ziele[id].datum = datum;
-  if (!save()) return;
+  if (!save()) { if (alt) store.ziele[id] = alt; else delete store.ziele[id]; return; }
   R_.zielSel = id; closeSheet($('#s-goal')); toast('Wettkampf gespeichert'); render();
 });
 $('#g-del').addEventListener('click', () => {

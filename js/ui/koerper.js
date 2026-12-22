@@ -1,15 +1,15 @@
 /* Bereich Körper: Ferse, Energie, Notizen. */
 import { addDays, DAY, de, dLong, dShort, ETAG, FERSE, iso, MON, parse, plural, todayIso } from '../datum.js';
 import { runTitle, streak } from '../rechnen.js';
-import { dataBtn } from './daten.js';
+import { dataBtn, laufBtn } from './daten.js';
 import { $, drawLine, h, measure, s, tag, topbar } from './dom.js';
 import { ernPanel } from './ernaehrung.js';
-import { openDetail } from './lauf.js';
+import { openDetail } from './tag.js';
 
 export function renderKoerper(R) {
   const st = streak(R);
   const root = h('div', { class: 'screen' });
-  root.append(topbar('koerper', 'Körper', st.total ? plural(st.n, 'Lauf', 'Läufe') + ' in Folge ohne deutliches Fersensignal' : 'Noch keine Fersenwerte', dataBtn()));
+  root.append(topbar('koerper', 'Körper', st.total ? plural(st.n, 'Lauf', 'Läufe') + ' in Folge ohne deutliches Fersensignal' : 'Noch keine Fersenwerte', laufBtn(), dataBtn()));
   const p = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Ferse nach jedem Lauf' }), h('span', { class: 'aside', text: 'Selbsteinschätzung' })));
   const host = h('div', { class: 'chart' }); p.append(host);
   const ro = h('p', { class: 'readout', 'aria-live': 'polite' }); p.append(ro);

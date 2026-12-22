@@ -2,14 +2,14 @@
 import { addDays, dNum, plural, TAGN } from '../datum.js';
 import { buildImport, decodeCode, wendeAn } from '../import.js';
 import { save, Z } from '../store.js';
-import { B, closeSheet, isDirty, openSheet, tryClose, wahlEl } from './bogen.js';
+import { closeSheet, openSheet, statt, wahlEl } from './bogen.js';
 import { $, h, tag, toast } from './dom.js';
 import { render } from './rahmen.js';
 
 let pending = null;
-export function openImport(code) {
+export function openImport(code) { statt(() => oeffne(code)); }
+function oeffne(code) {
   if (Z.gesperrt) { toast('Erst die beschädigten Daten sichern oder neu beginnen.'); return; }
-  if (B.offen && B.offen !== $('#s-import') && isDirty(B.offen)) { tryClose(B.offen, () => openImport(code)); return; }
   $('#i-in').hidden = false;
   $('#s-import-t').textContent = 'Von Claude einfügen';
   $('#i-code').value = code || ''; $('#i-err').textContent = ''; $('#i-prev').hidden = true; $('#i-apply').disabled = true; $('#i-apply').hidden = false; $('#i-paste-btn').hidden = !(navigator.clipboard && navigator.clipboard.readText);
@@ -25,11 +25,14 @@ function tryCode() {
 function dayPreview(it, x) {
   const im = pending.backup ? 'Im Backup' : 'Im Code';
   const name = TAGN[x.i] + ' ' + dNum(addDays(it.id, x.i)), line = (v) => (v.t || v.z || (v.d ? 'nur Details' : 'leer')) + (v.z && v.t && x.alt.z !== x.neu.z ? ' (Bahn: ' + v.z + ')' : '');
-  if (x.nurSoll) return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' }, h('p', null, line(x.neu)), h('small', { text: 'gleicher Text, neue Zielwerte (Dauer, Tempo)' })));
-  if (x.art === 'neu') return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' }, h('p', null, line(x.neu)), h('small', { text: 'bisher leer' })));
+  if (x.nurSoll && !x.eigen) return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' }, h('p', null, line(x.neu)), h('small', { text: pending.backup ? 'gleicher Text, andere Angaben (Zielwerte, Ausfall)' : 'gleicher Text, neue Zielwerte (Dauer, Tempo)' })));
+  const fort = x.fort && x.fort.length ? h('small', { class: 'frage', text: (pending.backup ? 'Im Backup von diesem Tag verschoben: ' : 'Von diesem Tag verschoben und bleibt dort: ') + x.fort.join(', ') }) : null;
+  if (x.art === 'neu') return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' }, h('p', null, line(x.neu)), h('small', { text: 'bisher leer' }), fort));
   return h('div', { class: 'vt' }, h('b', { class: 'vd', text: name }), h('div', { class: 'vx' },
     h('p', null, h('small', { text: 'Bisher' }), line(x.alt)), h('p', null, h('small', { text: im }), line(x.neu)),
+    x.nurSoll ? h('small', { text: 'Gleicher Text, aber andere Angaben (Zielwerte, Art oder Ausfall).' }) : null,
     x.alt.d !== x.neu.d ? h('details', null, h('summary', null, 'Details vergleichen'), h('small', { text: 'Bisher' }), h('p', { class: 'kd', text: x.alt.d || 'keine Details' }), h('small', { text: im }), h('p', { class: 'kd', text: x.neu.d || 'keine Details' })) : null,
+    fort,
     x.eigen ? h('p', { class: 'frage', text: 'Diesen Tag hast du selbst geändert. Welche Fassung gilt?' }) : null,
     wahlEl(name + ': Welche Fassung gilt?', [['code', pending.backup ? 'Aus dem Backup' : 'Aus dem Code'], ['mein', 'Bisherige behalten']], x.wahl, (v) => { x.wahl = v; paintApply(); })));
 }

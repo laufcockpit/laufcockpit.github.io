@@ -8,12 +8,13 @@ class Srv(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 def serve(d):
     s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Srv, directory=d)); threading.Thread(target=s.serve_forever, daemon=True).start(); return f'http://127.0.0.1:{s.server_port}/'
-ALTDIR = tempfile.mkdtemp()
-tar = subprocess.run(['git', 'archive', '16d12ee'], cwd=ROOT, capture_output=True)
-if tar.returncode: sys.exit('Version 15 (Commit 16d12ee) fehlt in der Git-Historie, bitte mit mehr Tiefe klonen.')
-subprocess.run(['tar', '-x', '-C', ALTDIR], input=tar.stdout, check=True)
-NEU, ALT = serve(ROOT), serve(ALTDIR)
+def stand(commit, name):
+    d = tempfile.mkdtemp(); tar = subprocess.run(['git', 'archive', commit], cwd=ROOT, capture_output=True)
+    if tar.returncode: sys.exit(f'{name} (Commit {commit}) fehlt in der Git-Historie, bitte mit mehr Tiefe klonen.')
+    subprocess.run(['tar', '-x', '-C', d], input=tar.stdout, check=True); return serve(d)
+NEU, ALT, V16 = serve(ROOT), stand('16d12ee', 'Version 15'), stand('712d388', 'Version 16')
 MO, NOW = '2031-03-03', dt.datetime(2031, 3, 5, 12, 0)
+BREITE = int(os.environ.get('BREITE', 1100))
 KEY, CFG = 'laufcockpit.v1', 'laufcockpit.sync.cfg'
 T7 = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so']
 tag = lambda i: str(dt.date(2031, 3, 3) + dt.timedelta(days=i))
@@ -35,7 +36,7 @@ class Cloud:   # nachgebautes GitHub: eine Datei mit sha
         s.text = b['content']; s.sha += 1; s.puts += 1; r.fulfill(status=200, headers=H, json={})
 class App:
     def __init__(s, br, daten=None, url=NEU, cloud=None, now=NOW, meta=None, **k):
-        s.ctx = br.new_context(viewport={'width': 1280, 'height': 900}, locale='de-DE', **k); s.err = []; s.url = url
+        s.ctx = br.new_context(viewport={'width': BREITE, 'height': 900}, locale='de-DE', **k); s.ctx.set_default_timeout(6000); s.err = []; s.url = url; s.alt = url != NEU
         s.ctx.route('**/fonts.g*/**', lambda r: r.abort())
         if cloud: s.ctx.route('https://api.github.com/**', cloud.route)
         s.p = p = s.ctx.new_page(); p.on('pageerror', lambda e: s.err.append(str(e))); p.clock.install(time=now); p.goto(url + 'manifest.webmanifest')
@@ -53,24 +54,34 @@ class App:
             if not s.p.evaluate('__lc.S.busy'): return
             s.p.wait_for_timeout(20)
     def imp(s, o, ok=True):
-        p = s.p; p.click('.view.on .iconbtn'); p.click('#m-import'); s.ruhe(); p.fill('#i-code', code(o)); s.ruhe()
+        p = s.p; s.daten(); p.click('#m-import'); s.ruhe(); p.fill('#i-code', code(o)); s.ruhe()
         if ok: p.click('#i-apply'); s.ruhe()
     def edit(s, **f):   # di='Text' ändert den Titel, kz_di den Bahn-Text, d_di die Details
-        s.p.click('text=Plan bearbeiten'); s.ruhe()
+        if s.alt: s.p.click('text=Plan bearbeiten')
+        else: s.zu(); s.p.click('[data-go=kalender]'); s.ruhe(); s.p.click(f'[data-fk="ks-{MO}"]'); s.ruhe(); s.p.click('#s-tag >> text=Plan bearbeiten')
+        s.ruhe()
         for k, v in f.items(): s.p.fill('#' + ('pk-' + k[3:] if k.startswith('kz_') else 'pd-' + k[2:] if k.startswith('d_') else 'p-' + k), v)
         s.p.click('#f-plan [type=submit]'); s.ruhe(); assert not s.p.inner_text('#p-err')
-    def haken(s, i, n=0): s.auf(i); s.p.locator('.view.on ul.plan > li').nth(i).locator('.gchk').nth(n).click(); s.ruhe()
+    def daten(s): s.p.click('.view.on .iconbtn') if s.alt else (s.zu(), s.p.click('#nav-daten'))
+    def zu(s):   # offene Detailspalte schließen
+        if s.p.locator('#s-tag[open]').count(): s.p.click('#s-tag [data-close]'); s.ruhe()
+    def haken(s, i, n=0):   # Gym-Haken setzen oder lösen, über die Oberfläche der jeweiligen Version (künftige Tage direkt, dort bietet die App keinen Haken an)
+        if s.alt: s.auf(i); s.p.locator('.view.on ul.plan > li').nth(i).locator('.gchk').nth(n).click(); s.ruhe(); return
+        id = s.p.evaluate('([d,n])=>__lc.einheitenAm(d).filter(u=>u.art==="gym")[n].id', [tag(i), n])
+        if tag(i) > s.p.evaluate('new Date().toISOString().slice(0,10)'): s.p.evaluate('([d,id])=>{const u=__lc.einheitenAm(d).find(x=>x.id===id);__lc.setzeErledigt(u,!__lc.istErledigt(u));__lc.save();__lc.render()}', [tag(i), id]); return
+        s.zu(); s.p.click('[data-go=kalender]'); s.ruhe(); s.p.click(f'.kt[data-tag="{tag(i)}"] .ez[data-id="{id}"]'); s.ruhe(); s.p.click('#s-tag >> text=/^(Abhaken|Haken entfernen)$/'); s.ruhe(); s.zu()
     def auf(s, i):
+        if not s.alt: s.zu(); s.p.click('[data-go=kalender]'); s.ruhe(); s.p.click(f'.kt[data-tag="{tag(i)}"]', position={'x': 60, 'y': 8}); s.ruhe(); return
         b = s.p.locator('.view.on ul.plan > li').nth(i).locator('button.prow')
         if b.get_attribute('aria-expanded') == 'false': b.click()
     def status(s, i): return s.p.evaluate('d=>__lc.einheitenAm(d).filter(u=>u.art==="gym").map(u=>__lc.istErledigt(u))', tag(i))
     def backup(s):
-        s.p.click('.view.on .iconbtn')
+        s.daten()
         with s.p.expect_download() as d: s.p.click('#m-backup')
         s.ruhe(); s.p.keyboard.press('Escape'); s.ruhe(); return open(d.value.path()).read()
     def laden(s, text, ok=True):
         f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False); f.write(text); f.close()
-        s.p.click('.view.on .iconbtn'); s.p.set_input_files('#m-file', f.name); s.p.wait_for_timeout(120); s.ruhe(); os.unlink(f.name)
+        s.daten(); s.p.set_input_files('#m-file', f.name); s.p.wait_for_timeout(120); s.ruhe(); os.unlink(f.name)
         if ok: s.p.click('#i-apply'); s.ruhe()
 
 T = []
@@ -82,7 +93,7 @@ def fertig(*A):
 @test
 def lesen_aendert_nichts(br):   # Öffnen und Blättern legt nichts an, der Plan sieht aus wie vorher
     d = leer(plan={MO: WO}, einst={'gym-' + MO: {'mi': ['beine']}}); a = App(br, d); p = a.p
-    for v in ('training', 'koerper', 'ziel', 'verlauf', 'heute'): p.click(f'[data-go={v}]')
+    for v in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): p.click(f'[data-go={v}]')
     p.evaluate('__lc.save()'); gl(a.st(), d); gl(a.wo(), WO)
     gl([(u['art'], u.get('typ')) for i in range(7) for u in a.ein(tag(i))], [('ruhe', None), ('lauf', 'Qualität'), ('gym', None), ('lauf', 'Locker'), ('gym', None), ('lauf', 'Locker'), ('gym', None), ('lauf', 'Long')])
     gl([u.get('soll') for u in a.ein(tag(3))], [{'min': 30}, None]); gl([u.get('titel') for u in a.ein(tag(3))], ['Locker 30 min', 'Gym Push']); fertig(a)
@@ -126,22 +137,22 @@ def alte_version_im_abgleich(br):   # altes Gerät reicht Einheiten unverändert
     a.edit(di='Schwelle A'); a.haken(2); vor = a.st()['einst']; b.edit(do='Locker alt', kz_do='Locker 25′'); b.haken(5)
     b.sync(); a.sync(); b.sync(); a.sync()
     gl({k: b.st()['einst'][k] for k in vor}, vor); gl((a.tg('di'), a.tg('do'), a.wo()['kurz']['do']), ('Schwelle A', 'Locker alt', 'Locker 25′')); gl(a.status(2), [True])
-    assert a.p.evaluate("d=>document.querySelector('.view.on').innerText.includes('Gym 2 von 2')", 0); assert not a.p.locator('.konflikt').count()
+    a.p.click('[data-go=kalender]'); assert '2/2 Gym' in a.p.inner_text(f'[data-fk="ks-{MO}"]'); gl(a.p.evaluate('D=>D.filter(d=>__lc.konfliktAm(d))', [tag(i) for i in range(7)]), [])
     b = App(br, b.st(), cloud=c, meta=b.p.evaluate("JSON.parse(localStorage.getItem('laufcockpit.sync.meta'))")); gl(b.wo(), a.wo()); b.sync(); a.sync(); gl(b.wo(), a.wo()); fertig(a, b)   # danach bekommt auch das alte Gerät das Update
 @test
 def alter_plan_folgt_wenn_unberuehrt(br):   # nur Haken gesetzt: neuer Plan des alten Geräts kommt an, Haken bleibt an der Einheit
     c = Cloud(); d = leer(plan={MO: WO}); a, b = App(br, d, cloud=c), App(br, d, url=ALT, cloud=c); a.sync(); b.sync(); a.haken(3); a.sync(); b.sync()
     b.edit(do='Schwelle 20 min + Gym Push', kz_do='Schwelle 20′ + Push'); b.sync(); a.sync()
-    gl(a.tg('do'), 'Schwelle 20 min + Gym Push'); gl(a.status(3), [True]); assert not a.p.locator('.konflikt').count()
+    gl(a.tg('do'), 'Schwelle 20 min + Gym Push'); gl(a.status(3), [True]); assert not a.p.evaluate('d=>!!__lc.konfliktAm(d)', tag(3))
     a.haken(3); gl(a.status(3), [False]); gl(a.tg('do'), 'Schwelle 20 min + Gym Push'); a.neu(); gl(a.tg('do'), 'Schwelle 20 min + Gym Push'); gl(a.wo()['eigen'], {'do': 1}); fertig(a, b)
 @test
 def zwei_fassungen(br):
     for meine in (True, False):
         c = Cloud(); d = leer(plan={MO: WO}); a, b = App(br, d, cloud=c), App(br, d, url=ALT, cloud=c); a.sync(); b.sync(); a.edit(do='Meins', kz_do='Locker 20′'); b.edit(do='Anderes', kz_do='Locker 50′', d_do='dort'); a.sync(); b.sync(); a.sync()
-        gl(a.tg('do'), 'Meins'); assert 'zwei Fassungen' in a.p.inner_text('.view.on ul.plan'); a.auf(3); assert 'Anderes' in a.p.inner_text('.konflikt') and 'dort' in a.p.inner_text('.konflikt')
-        a.edit(d_do='weiter bearbeitet'); assert 'Anderes' in a.p.inner_text('.konflikt')   # Bearbeiten entscheidet nicht still
-        a.p.click('.konflikt >> text=Behalten' if meine else '.konflikt >> text=Andere nehmen'); a.ruhe(); assert not a.p.locator('.konflikt').count(); a.neu(); gl(a.tg('do'), 'Meins' if meine else 'Anderes'); assert not a.p.locator('.konflikt').count()
-        n = App(br, d, cloud=c); a.sync(); n.sync(); gl(n.wo(), a.wo()); assert not n.p.locator('.konflikt').count(); fertig(a, b, n)
+        gl(a.tg('do'), 'Meins'); a.p.click('[data-go=kalender]'); assert 'Zwei Fassungen' in a.p.get_attribute(f'.kt[data-tag="{tag(3)}"]', 'aria-label'); a.auf(3); assert 'Anderes' in a.p.inner_text('.konflikt') and 'dort' in a.p.inner_text('.konflikt')
+        a.edit(d_do='weiter bearbeitet'); a.auf(3); assert 'Anderes' in a.p.inner_text('.konflikt')   # Bearbeiten entscheidet nicht still
+        a.p.click('.konflikt >> text=Behalten' if meine else '.konflikt >> text=Andere nehmen'); a.ruhe(); assert not a.p.locator('.konflikt').count(); a.neu(); gl(a.tg('do'), 'Meins' if meine else 'Anderes'); a.auf(3); assert not a.p.locator('.konflikt').count()
+        n = App(br, d, cloud=c); a.sync(); n.sync(); gl(n.wo(), a.wo()); n.auf(3); assert not n.p.locator('.konflikt').count(); fertig(a, b, n)
 @test
 def verschiedene_codes_auf_zwei_geraeten(br):   # der jüngere Import gilt, keine Mischung
     c = Cloud(); a, b = App(br, leer(), cloud=c), App(br, leer(), cloud=c); a.sync(); b.sync()
@@ -179,22 +190,21 @@ def hinweis_backup(br):
     with a.p.expect_download(): a.p.click('#hinweis16 >> text=Backup speichern')
     assert not a.p.locator('#hinweis16').count(); a.neu(); assert not a.p.locator('#hinweis16').count(); b = App(br); assert not b.p.locator('#hinweis16').count(); b.imp({'plan': {MO: WO}}); b.neu(); assert not b.p.locator('#hinweis16').count(); fertig(a, b)
 @test
-def anzeige_wie_version_15(br):   # gleiche Daten, gleiche Texte in allen Bereichen, gleicher Bericht, gleicher Bedarf
+def zahlen_wie_frueher(br):   # gleiche Daten: Bericht wie Version 15, Tagesbedarf wie Version 16, Wochensummen wie auf der alten Startseite
     rnd = random.Random(3); L = {}
     for i in range(60):
         D = str(dt.date(2031, 3, 4) - dt.timedelta(days=2 * i)); ty = ['Locker', 'Qualität', 'Long', 'Locker'][i % 4]; km = round(rnd.uniform(5, 14), 2)
         L['r%d' % i] = {'datum': D, 'typ': ty, 'ort': 'draußen', 'km': km, 'dauer_s': int(km * 400), 'hf': 150, 'ferse': i % 3 // 2, 'energie': 'gut', 'strecke': 'Runde', **({'intensitaet': 'Schwelle', 'kern': '3×8 min', 'kern_pace_s': 300} if ty == 'Qualität' else {})}
     L['do'] = {'datum': '2031-02-27', 'typ': 'Locker', 'km': 5.0, 'dauer_s': 2000}   # einzige gewollte Abweichung: Ein verpasster Lauf zeigt jetzt auch neben Gym den Strich
     d = leer(laeufe=L, plan={MO: WO, '2031-03-10': WO, '2031-02-24': WO}, ziele={'t': {'name': 'Testlauf', 'datum': '2031-05-04', 'distanz_km': 21.0975, 'zielzeit_s': 6000}}, einst={'gym-' + MO: {'mi': ['beine']}, 'ernaehrung': {'groesse_cm': 180, 'gewicht_kg': 75, 'alter': 40, 'alltag': 1.35}})
-    a, b = App(br, d), App(br, d, url=ALT); a.p.click('text=Ausblenden')
-    def bild(x):
-        o = {}
-        for v in ('training', 'koerper', 'ziel', 'verlauf', 'heute'): x.p.click(f'[data-go={v}]'); o[v] = x.p.inner_text('.view.on')
-        for r in ('Vorherige Woche', 'Nächste Woche', 'Nächste Woche'): x.p.click(f'.view.on [aria-label="{r}"]'); o[r + str(len(o))] = x.p.inner_text('.view.on')
-        x.p.click('text=Zur aktuellen Woche'); [x.auf(i) for i in range(7)]; o['offen'] = x.p.inner_text('.view.on ul.plan'); o['bericht'] = x.p.evaluate('__lc.weekSummary()'); return o
-    A, B = bild(a), bild(b)
-    for k in B: gl(A[k], B[k], k)
-    fertig(a, b)
+    a, b, c = App(br, d), App(br, d, url=ALT), App(br, d, url=V16); gl(a.p.evaluate('__lc.weekSummary()'), b.p.evaluate('__lc.weekSummary()'))
+    for i in range(-14, 14): gl(a.p.evaluate('d=>__lc.ernTag(d)', tag(i)), c.p.evaluate('d=>__lc.ernTag(d)', tag(i)), tag(i))
+    for off, w in ((0, MO), (-1, '2031-02-24'), (1, '2031-03-10')):
+        x = a.p.evaluate('w=>{const W=__lc.wochenBild(w,__lc.laeufeNachTag(__lc.runs()),{});return [W.km,W.laufSoll,W.gymIst,W.gymSoll]}', w)
+        if off: b.p.click('.view.on [aria-label="%s"]' % ('Vorherige Woche' if off < 0 else 'Nächste Woche'))
+        h = b.p.inner_text('.view.on .hero-top'); assert ('%.1f' % x[0]).replace('.', ',') in h and str(x[1]) in h and (f'Gym {x[2]} von {x[3]}' in h or f'{x[3]} Gym geplant' in h), (h, x)
+        if off: b.p.click('text=Zur aktuellen Woche')
+    fertig(a, b, c)
 # ---- Befunde der unabhängigen Prüfung vom 21.12.2026 ----
 def paar(br, d, n=2, alt=False):
     c = Cloud(); X = [App(br, d, cloud=c) for _ in range(n)] + ([App(br, d, url=ALT, cloud=c)] if alt else [])
@@ -227,7 +237,7 @@ def eigene_eingabe_bei_offener_frage(br):
 def kaputte_einheit_im_backup(br):
     b = {'app': 'laufcockpit', 'laeufe': {'n': None}, 'einst': {f'u-{tag(1)}-0': {'v': 2, 'datum': tag(1), 'art': 'lauf', 'titel': {'x': 1}, 'kurz': 5, 'details': [1], 'soll': 7, 'q': {'tag': tag(1), 'stand': 'x'}}, f'u-{tag(2)}-0': {'v': 2, 'datum': tag(2), 'titel': 'ohne q'}, 'h-kaputt': {'a': 1}}}
     a = App(br, leer()); a.laden(json.dumps(b)); a.neu(); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on'); x = App(br, leer(laeufe={'n': None}, ziele={'z': None}))
-    for v in ('training', 'koerper', 'ziel', 'verlauf', 'heute'): x.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in x.p.inner_text('.view.on')
+    for v in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): x.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in x.p.inner_text('.view.on')
     fertig(a, x)
 @test
 def haken_im_backup_bleiben(br):
@@ -288,13 +298,15 @@ def tempo_mit_viel_plan(br):   # 3 Jahre Einheiten: Zeichnen und Speichern bleib
         for j in range(2): e[f'u-{D}-{j}'] = {'v': 2, 'datum': D, 'pos': j, 'art': 'gym' if j else 'lauf', 'titel': 'T', 'kurz': 'Push' if j else 'Locker 30′', 'details': 'x' * 300, 'q': {'tag': D, 'stand': 'x'}}
     a = App(br, leer(einst=e, plan={MO: WO})); ms = a.p.evaluate("()=>{const t=n=>{const s=new Date();n();return 0}; const c=performance.now(); __lc.render(); const r=performance.now()-c; return r}"); assert ms < 150, ms; fertig(a)
 
-with sync_playwright() as pw:
+def laufe():
+  with sync_playwright() as pw:
     br = pw.chromium.launch(); schlecht = 0; nur = sys.argv[1:]
     for f in T:
         if nur and f.__name__ not in nur: continue
         try: f(br)
         except Exception as e:
-            schlecht += 1; z = [x.lineno for x in traceback.extract_tb(e.__traceback__) if x.filename.endswith('test_modell.py')][-3:]; print('FEHLER', f.__name__, z, str(e)[:700])
+            schlecht += 1; z = [x.lineno for x in traceback.extract_tb(e.__traceback__) if '/tests/' in x.filename][-3:]; print('FEHLER', f.__name__, z, str(e)[:700])
         for c in br.contexts: c.close()
     print(f'{len(T) if not nur else len(nur)} Tests, {schlecht} Fehler'); br.close()
-sys.exit(1 if schlecht else 0)
+  sys.exit(1 if schlecht else 0)
+if __name__ == '__main__': laufe()

@@ -2,7 +2,7 @@
 import { de } from '../datum.js';
 import { cleanErn, ERN_DEF, ernGrund, ernProfil, ernTag, r50 } from '../rechnen.js';
 import { save, store } from '../store.js';
-import { chipsGet, chipsSet, closeSheet, openSheet, setBasis } from './bogen.js';
+import { chipsGet, chipsSet, closeSheet, openSheet, setBasis, statt } from './bogen.js';
 import { $, h, tag, toast } from './dom.js';
 import { render } from './rahmen.js';
 
@@ -44,7 +44,8 @@ export function ernPanel() {
   return sec;
 }
 const fe = $('#f-ern');
-function openErn() {
+function openErn() { statt(oeffne); }
+function oeffne() {
   const p = ernProfil();
   $('#e-gr').value = p ? p.groesse_cm : ''; $('#e-gw').value = p ? de(p.gewicht_kg, 1).replace(/,0$/, '') : ''; $('#e-al').value = p ? p.alter : '';
   const q = p || ERN_DEF;

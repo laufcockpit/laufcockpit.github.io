@@ -2,7 +2,6 @@
 import { addDays, DAY, de, dFull, dShort, dur, FERSE, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
 import { einheitenAm, goals, gymAm, istErledigt, kurzVon, planFor, runs } from './modell.js';
 import { store } from './store.js';
-import { basis } from './ui/bogen.js';
 
 export function weeks(R, from, to) {
   const by = new Map();
@@ -111,8 +110,8 @@ function gymLine(start) {
   for (let i = 0; i < 7; i++) gymAm(addDays(start, i)).forEach((u) => out.push(TAGN[i] + ' ' + kurzVon(u).label + ' ' + (istErledigt(u) ? 'erledigt' : addDays(start, i) < t ? 'nicht abgehakt' : 'geplant')));
   return out.length ? 'Gym (abgehakt in der App): ' + out.join(' | ') : null;
 }
-export function weekSummary() {
-  const R = runs(), t = todayIso(), mo = monday(t), prev = addDays(mo, -7);
+export function weekSummary(woche) {
+  const R = runs(), t = todayIso(), jetzt = monday(t), mo = woche || jetzt, prev = addDays(mo, -7);
   const line = (r) => {
     const bits = [runTitle(r)];
     const m = [r.km ? de(r.km, 2) + ' km' : null, r.dauer_s ? dur(r.dauer_s) : null, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? 'Ø ' + r.hf + (r.hf_max ? ' / max ' + r.hf_max : '') + ' bpm' : null, r.hm != null ? r.hm + ' Hm' : null].filter(Boolean).join(', ');
@@ -128,7 +127,7 @@ export function weekSummary() {
       ...wk.map(line)].filter(Boolean).join('\n');
   };
   const st = streak(R), g = nextGoal(), pr = g ? predict(R, g.distanz_km) : null;
-  return ['Lauf-Cockpit, Stand ' + dFull(t), '', block(mo, 'Diese Woche'), '', block(prev, 'Vorwoche'), '',
+  return ['Lauf-Cockpit, Stand ' + dFull(t), '', block(mo, mo === jetzt ? 'Diese Woche' : 'Woche'), '', block(prev, 'Vorwoche'), '',
     'Ferse: ' + plural(st.n, 'Lauf', 'Läufe') + ' in Folge ohne deutliches Signal',
     g ? 'Ziel: ' + g.name + ' am ' + dFull(g.datum) + ', Zielzeit ' + dur(g.zielzeit_s) + (pr ? ', Schätzung heute ' + dur(pr.t) : '') : null].filter((x) => x != null).join('\n');
 }

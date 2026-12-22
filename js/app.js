@@ -1,15 +1,16 @@
 /* Lauf-Cockpit – Daten bleiben auf diesem Gerät (localStorage). Kein Tracking, keine Server. */
 import { isDate, parseDur } from './datum.js';
-import { buildImport } from './import.js';
-import { ausText, einheitenAm, istErledigt, konfliktAm, normText, runs, setzeTag, tagText, wochenMitPlan, wochenplan } from './modell.js';
+import { buildImport, wendeAn } from './import.js';
+import { aendere, ausText, einheitenAm, entferne, falleAus, istErledigt, konfliktAm, lege, normText, runs, setzeErledigt, setzeTag, tagText, verschiebe, wochenMitPlan, wochenplan } from './modell.js';
+import { hinweise, laeufeNachTag, tagBild, ueblich, wochenBild } from './planung.js';
 import { ernTag, weekSummary } from './rechnen.js';
 import { CFG_KEY, KEY, load, loadCfg, loadMeta, META_KEY, rufe, save, store, Z } from './store.js';
-import { B } from './ui/bogen.js';
+import { B, statt } from './ui/bogen.js';
 import { toast } from './ui/dom.js';
 import { openImport } from './ui/einfuegen.js';
 import { runSync, S, syncSoon } from './ui/geraete.js';
 import { hinweisErledigt } from './ui/heute.js';
-import { checkDay, go, R_, render, VIEWS } from './ui/rahmen.js';
+import { bereich, checkDay, geh, go, neuZeichnen, R_, render } from './ui/rahmen.js';
 
 rufe.toast = toast; rufe.abgleichBald = syncSoon;
 // Mehrere Fenster (Browser-Tab und installierte App) teilen sich denselben Speicher.
@@ -17,7 +18,7 @@ rufe.toast = toast; rufe.abgleichBald = syncSoon;
 window.addEventListener('storage', (e) => {
   if (e.key !== KEY && e.key !== META_KEY && e.key !== CFG_KEY && e.key !== null) return;
   load(); loadMeta(); loadCfg();
-  if (B.offen) B.stale = true; else render();
+  neuZeichnen();
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 const BOOT_HREF = location.href;
@@ -33,16 +34,18 @@ if (hash.startsWith('import=')) {
   setTimeout(() => openImport(code), 60);
 } else go(hash || 'heute');
 if (Z.cfg) syncSoon(600);
-window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = entpackt(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (VIEWS.includes(v) && v !== R_.view) go(v); });
+window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = entpackt(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (bereich(v) && bereich(v) !== R_.view) go(v); });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
       reg.update().catch(() => {});
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+      setInterval(() => reg.update().catch(() => {}), 30 * 60000);
     }).catch(() => {});
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded || B.offen) return; reloaded = true; location.reload(); });
+    // Neue Version ist vollständig da: neu laden, aber nie mitten in einer Eingabe
+    let geladen = false; const war = !!navigator.serviceWorker.controller, neu = () => { if (geladen) return; geladen = true; location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!war) return; if (B.offen) B.danach = neu; else neu(); });
   });
 }
 // Doppelklick auf die Verknüpfung, während die App schon offen ist: vorhandenes Fenster nach vorn holen
@@ -54,7 +57,7 @@ if ('launchQueue' in window) {
     if (!t || (wasFirst && t === BOOT_HREF)) return;
     const h = new URL(t).hash.slice(1);
     if (h.startsWith('import=')) openImport(entpackt(h.slice(7)));
-    else if (VIEWS.includes(h) && h !== R_.view) go(h);
+    else if (bereich(h) && bereich(h) !== R_.view) geh(h);
   });
 }
-window.__lc = { store, parseDur, isDate, checkDay, buildImport, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
+window.__lc = { aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };

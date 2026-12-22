@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Datum, Zahlen lesen und schreiben. Keine Abhängigkeiten. */
-export const APP_VERSION = '16 (21.12.2026)';
+export const APP_VERSION = '17 (22.12.2026)';
 export const DAY = 864e5;
 export const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 export const MONL = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];

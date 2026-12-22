@@ -10,19 +10,21 @@ import { paintSync, S } from './geraete.js';
 import { hinweisErledigt } from './heute.js';
 import { R_, render } from './rahmen.js';
 
-export const dataBtn = () => h('button', { class: 'iconbtn' + (Z.cfg && S.err && !S.offline ? ' warn' : ''), type: 'button', 'aria-label': 'Daten, Import und Backup', onclick: () => openData() }, icon('daten'));
+export const dataBtn = () => h('button', { class: 'iconbtn datenbtn' + (Z.cfg && S.err && !S.offline ? ' warn' : ''), type: 'button', 'aria-label': 'Daten, Import und Backup', onclick: () => openData() }, icon('daten'));
+export const laufBtn = () => h('button', { class: 'btn laufneu', type: 'button', 'aria-label': 'Lauf eintragen' }, icon('plus'), h('span', { class: 'lang', text: 'Lauf eintragen' }), h('span', { class: 'kurz', text: 'Lauf' }));
 export function openData() {
   const n = Object.keys(store.laeufe).length, z = Object.keys(store.ziele).length;
   $('#m-info').textContent = 'Auf diesem Gerät: ' + plural(n, 'Lauf', 'Läufe') + ', ' + plural(z, 'Wettkampf', 'Wettkämpfe') + ', ' + plural(wochenMitPlan().size, 'Wochenplan', 'Wochenpläne') + (Z.cfg ? '. Die Daten verlassen das Gerät nur verschlüsselt (Abgleich), als Backup-Datei oder wenn du die Woche kopierst. App-Version ' : '. Die Daten verlassen das Gerät nur, wenn du ein Backup speicherst oder die Woche kopierst. App-Version ') + APP_VERSION + '.' + (() => { const x = Object.values(store.laeufe).concat(Object.values(store.ziele)).filter((e) => !e || !isDate(e.datum)).length; return x ? ' ' + plural(x, 'Eintrag hat', 'Einträge haben') + ' kein gültiges Datum und ' + (x === 1 ? 'wird' : 'werden') + ' nicht angezeigt.' : ''; })();
   const w = $('#m-wipe'); w.dataset.armed = ''; $('#m-wipe-t').textContent = 'Alle Daten löschen'; $('#m-wipe-s').textContent = Z.cfg ? 'Läufe, Wettkämpfe und Pläne auf diesem Gerät. Der Abgleich wird getrennt.' : 'Läufe, Wettkämpfe und Pläne auf diesem Gerät';
   paintSync(); openSheet($('#s-data'));
 }
-$('#m-import').addEventListener('click', () => { closeSheet($('#s-data'), false, true); setTimeout(() => openImport(''), 30); });
-$('#m-week').addEventListener('click', async () => {
-  const txt = weekSummary();
+$('#m-import').addEventListener('click', () => { openImport(''); });
+$('#m-week').addEventListener('click', () => wocheKopieren());
+export async function wocheKopieren(mo) {
+  const txt = weekSummary(mo);
   try { await navigator.clipboard.writeText(txt); toast('Woche kopiert. Jetzt im Chat einfügen.'); }
-  catch (e) { closeSheet($('#s-data'), false, true); setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste-btn').hidden = true; }, 30); }
-});
+  catch (e) { openImport(''); $('#s-import-t').textContent = 'Woche an Claude'; $('#i-code').value = txt; $('#i-err').textContent = 'Kopieren wurde blockiert. Markiere den Text und kopiere ihn von Hand.'; $('#i-apply').hidden = true; $('#i-paste-btn').hidden = true; }
+}
 export function backupSpeichern() {
   const data = { app: 'laufcockpit', version: 2, exportiert: new Date().toISOString(), laeufe: store.laeufe, ziele: store.ziele, plan: store.plan, einst: store.einst };
   saveFile(JSON.stringify(data, null, 1), 'laufcockpit-backup-' + todayIso() + '.json');
@@ -38,8 +40,7 @@ $('#m-file').addEventListener('change', async (e) => {
     if (!isObj(d) || !d.laeufe || typeof d.laeufe !== 'object') throw new Error('kein Lauf-Cockpit-Backup');
     const liste = (x) => (Array.isArray(x) ? x : isObj(x) ? Object.entries(x).map(([id, r]) => (isObj(r) ? { ...r, id } : r)) : []);
     const payload = { laeufe: liste(d.laeufe), ziele: liste(d.ziele), plan: d.plan, einst: d.einst };
-    closeSheet($('#s-data'), false, true);
-    setTimeout(() => { openImport(''); $('#s-import-t').textContent = 'Backup laden'; $('#i-in').hidden = true; try { showPreview(payload, true); } catch (e2) { $('#i-err').textContent = 'Das Backup ließ sich nicht auswerten.'; } }, 30);
+    openImport(''); $('#s-import-t').textContent = 'Backup laden'; $('#i-in').hidden = true; try { showPreview(payload, true); } catch (e2) { $('#i-err').textContent = 'Das Backup ließ sich nicht auswerten.'; }
   } catch (er) { toast('Die Datei ist kein gültiges Backup.'); }
 });
 $('#m-wipe').addEventListener('click', () => {

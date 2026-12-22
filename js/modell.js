@@ -3,8 +3,10 @@
    Eine geplante Einheit ist ein eigener Eintrag einst['u-<Datum>-…'], damit zwei Geräte verschiedene Tage und
    Einheiten ändern können, ohne sich zu überschreiben:
    { v: 2, datum, pos, art: lauf|gym|ruhe|sonst|notiz, typ: Locker|Long|Qualität|Wettkampf (nur Lauf), titel, kurz, details,
-     soll: { min, km, pace_s, kern }, status: entfallen, laufId, weg, eigen, satz, q: { tag, stand } }
-   Leere Felder fehlen. weg: gelöscht. eigen: von Hand geändert. satz: Zeitpunkt des Import-Codes.
+     soll: { min, km, pace_s, kern }, status: entfallen, grund, laufId, weg, eigen, satz, hk, q: { tag, stand } }
+   Leere Felder fehlen. grund: nur bei von Hand gesetztem Ausfall (auch 'ohne'), sonst kommt der Status aus dem Text.
+   Verschoben heißt: datum weicht von q.tag ab. q.tag bleibt stehen, daran hängen Haken und Herkunft.
+   hk: eigene Nummer für den Haken, wenn am selben Plantag eine gleichnamige, verschobene Einheit existiert. weg: gelöscht. eigen: von Hand geändert. satz: Zeitpunkt des Import-Codes.
    q.tag: Plantag, zu dem die Einheit gehört. q.stand: Prüfwert des alten Wochenplans, der dabei schon berücksichtigt ist.
 
    store.plan[Montag] (Format bis Version 15) bleibt eingefroren stehen. Ein Tag ohne eigene Einheiten wird beim Lesen
@@ -137,7 +139,8 @@ export const uebernommen = (D, st = store) => index(st).heim.has(D);
 // Hat der Nutzer diesen Tag selbst geändert (auch geleert)?
 export function eigenAm(D, st = store) {
   const ix = index(st), roh = ix.heim.get(D);
-  return !!((roh ? roh.some((u) => u.eigen) : planEigen(st.plan[monday(D)], tagKey(D))) || (ix.gast.get(D) || []).some((u) => u.eigen));
+  const satz = (roh || []).reduce((m, u) => (u.datum === D && u.satz > m ? u.satz : m), '');
+  return !!((roh ? roh.some((u) => u.eigen && (u.datum === D || !(satz > (u.satz || '')))) : planEigen(st.plan[monday(D)], tagKey(D))) || (ix.gast.get(D) || []).some((u) => u.eigen));
 }
 // Eine Woche in der Form { tage, kurz, details, eigen } (nur belegte Tage)
 export function wochenplan(mo) {
@@ -151,12 +154,12 @@ export const laufGeplant = (D) => einheitenAm(D).some((u) => u.art === 'lauf' &&
 export const gymAm = (D) => einheitenAm(D).filter((u) => u.art === 'gym');
 // ---- Gym-Haken: hängen an Plantag und Name der Einheit ----
 const slug = (n) => n.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24) || 'x';
-const hakenId = (u) => { const n = nameKey(u), w = slug(n); return 'h-' + heimTag(u) + '-' + (n.length > 24 ? w.slice(0, 16) + '-' + hash(n) : w); };
-const heimTag = (u) => (u.q && u.q.tag) || u.datum;
+const hakenId = (u) => { const n = nameKey(u), w = slug(n); return 'h-' + heimTag(u) + '-' + (n.length > 24 ? w.slice(0, 16) + '-' + hash(n) : w) + (u.hk ? '_' + u.hk : ''); };
+export const heimTag = (u) => (u.q && u.q.tag) || u.datum;
 export const istHaken = (id, x) => /^h-/.test(id) && isObj(x) && isDate(x.tag) && typeof x.name === 'string' && ['erledigt', 'offen'].includes(x.status);
-const altHaken = (u, st) => { const w = st.einst['gym-' + monday(heimTag(u))], a = isObj(w) && w[tagKey(heimTag(u))]; return Array.isArray(a) && a.includes(nameKey(u)); };
+const altHaken = (u, st) => { if (u.hk) return false; const w = st.einst['gym-' + monday(heimTag(u))], a = isObj(w) && w[tagKey(heimTag(u))]; return Array.isArray(a) && a.includes(nameKey(u)); };
 export function istErledigt(u, st = store) {
-  if (u.art !== 'gym') return false;
+  if (u.art !== 'gym' && u.art !== 'sonst') return false;
   const id = hakenId(u), x = st.einst[id];
   return istHaken(id, x) && x.name === nameKey(u) ? x.status === 'erledigt' || (!x.alt && altHaken(u, st)) : altHaken(u, st);
 }
@@ -168,23 +171,38 @@ export function setzeErledigt(u, an) {
 
 // ---- Einheiten schreiben (danach save() aufrufen) ----
 const INHALT = ['art', 'typ', 'titel', 'kurz', 'details', 'soll'];
-export const inhalt = (U) => canon(U.map((u) => INHALT.reduce((o, k) => { if (u[k] != null) o[k] = u[k]; return o; }, {})));
+// voll: auch Ausfall und Herkunft vergleichen (Backup)
+export const inhalt = (U, voll) => canon(U.map((u) => (voll ? INHALT.concat('status', 'grund') : INHALT).reduce((o, k) => { if (u[k] != null) o[k] = u[k]; return o; }, {})));
 const schlank = (u) => { const o = { ...u }; delete o.id; delete o.ausPlan; Object.keys(o).forEach((k) => { if (o[k] == null || o[k] === '') delete o[k]; }); return o; };
 function schreibe(u) { const neu = schlank(u); if (canon(store.einst[u.id]) !== canon(neu)) { store.einst[u.id] = neu; Z.rev++; } }
+const schreibRoh = (id, e) => { store.einst[id] = e; Z.rev++; };
+// Gleicher Name am selben Plantag, einmal verschoben, einmal neu: Damit ein Haken nicht für beide gilt, bekommt die hiesige eine Nummer
+// H: Plantag. alle: auch die übrigen Einheiten zählen, die H noch hat (beim Ändern einzelner Einheiten), sonst nur die weggeschobenen.
+function mitHk(H, U, alle) {
+  const neu = new Set(U.map((u) => u.id)), da = (index(store).heim.get(H) || []).filter((u) => !u.weg && !neu.has(u.id) && (alle || u.datum !== H)).slice();
+  return U.map((u) => {
+    if (heimTag(u) !== H) return u;
+    const o = { ...u }, gleich = da.filter((x) => nameKey(x) === nameKey(u)).map((x) => x.hk || 1);
+    if (gleich.includes(o.hk || 1)) o.hk = Math.max(...gleich) + 1;
+    da.push(o); return o;
+  });
+}
+const freieId = (D, v, eigen, vergeben) => {
+  // Von Hand: id aus dem Namen, damit zwei Geräte am selben Tag Verschiedenes ergänzen können. Aus Plan und Code: der Reihe nach, überall gleich.
+  for (let n = 0; ; n++) { const id = 'u-' + D + '-' + (eigen ? v.art + '-' + slug(nameKey(v)) + (n ? '-' + (n + 1) : '') : n), da = store.einst[id]; if (!vergeben.has(id) && (!da || (da.weg && da.datum === D))) { vergeben.add(id); return id; } }
+};
 // Ordnet neue Einheiten (Vorlagen) den vorhandenen zu. Möglichst viele ids bleiben: Ändern zwei Geräte dieselbe Einheit
 // verschieden, gilt die jüngere Fassung, statt dass beide nebeneinander stehen.
 function verbinde(D, alt, vorlagen, o) {
   const frei = alt.slice(), nimm = (f) => { const i = frei.findIndex(f); return i < 0 ? null : frei.splice(i, 1)[0]; }, paare = vorlagen.map((v) => [v, null]);
   [(u, v) => (u.titel || '') === (v.titel || '') && (u.kurz || '') === (v.kurz || ''), (u, v) => u.art === v.art && nameKey(u) === nameKey(v), (u, v) => u.art === v.art, () => true]
     .forEach((f) => paare.forEach((p) => { if (!p[1]) p[1] = nimm((u) => f(u, p[0])); }));
-  const vergeben = new Set(alt.map((u) => u.id)), neueId = (v) => {
-    // Von Hand: id aus dem Namen, damit zwei Geräte am selben Tag Verschiedenes ergänzen können. Aus Plan und Code: der Reihe nach, überall gleich.
-    for (let n = 0; ; n++) { const id = 'u-' + D + '-' + (o.eigen ? v.art + '-' + slug(nameKey(v)) + (n ? '-' + (n + 1) : '') : n), da = store.einst[id]; if (!vergeben.has(id) && (!da || (da.weg && da.datum === D))) { vergeben.add(id); return id; } }
-  };
+  const vergeben = new Set(alt.map((u) => u.id)), neueId = (v) => freieId(D, v, o.eigen, vergeben);
   return paare.map(([v, u], pos) => {
     if (!u) return { ...v, v: 2, id: neueId(v), datum: D, pos, q: { tag: D } };
     const e = { ...u, ...v, id: u.id, datum: D, pos, q: u.q };
-    INHALT.concat('status').forEach((k) => { if (v[k] == null) delete e[k]; });
+    INHALT.concat('status', 'grund').forEach((k) => { if (v[k] == null) delete e[k]; });
+    if ((o.eigen || o.behalte) && u.grund && !v.status && nameKey(u) === nameKey(v)) { e.status = 'entfallen'; e.grund = u.grund; }   // von Hand gesetzter Ausfall übersteht das Bearbeiten des Tages
     if (nameKey(u) !== nameKey(v)) delete e.laufId;
     return e;
   });
@@ -192,17 +210,19 @@ function verbinde(D, alt, vorlagen, o) {
 // Legt die abgeleiteten Einheiten eines Tages an, ohne etwas zu ändern (Zeit 1, auf allen Geräten gleich)
 function uebernehmen(D) { const x = heim(D, store); if (!x.roh.length) x.U.forEach((u) => legeAltAb(u.id, schlank(u))); }
 function setze(D, neu, alt, s, o) {
+  neu = mitHk(D, neu); const fremd = o.fremd || new Set();   // fremd: Einheiten, die im selben Zug an einem anderen Tag landen
   const da = new Set(neu.map((u) => u.id));
-  alt.concat(index(store).heim.get(D) || []).forEach((u) => { if (!da.has(u.id) && !u.weg && (u.datum === D || !u.q)) { const e = { ...u, weg: true }; if (o.eigen) e.eigen = 1; schreibe(e); } });
+  alt.concat(index(store).heim.get(D) || []).forEach((u) => { if (!da.has(u.id) && !fremd.has(u.id) && !u.weg && (u.datum === D || !u.q)) { const e = { ...u, weg: true }; if (o.eigen) e.eigen = 1; schreibe(e); } });
   neu.forEach((u) => { const vor = store.einst[u.id], e = { ...u, q: { ...(u.q || {}), tag: heimTag(u) } }; if (o.satz) e.satz = o.satz; else if (o.eigen === false) delete e.satz; if (o.eigen && (!vor || vor.weg || inhalt([vor]) !== inhalt([u]))) e.eigen = 1; schreibe(e); });
   // Den alten Wochenplan dieses Tages als berücksichtigt merken; nach einem Import gilt der Tag nicht mehr als selbst geändert
-  Object.keys(store.einst).forEach((id) => { const u = store.einst[id]; if (!istEinheit(id, u) || !((u.q && u.q.tag === D) || da.has(id))) return; const e = { ...u, id }; if (s && u.q && u.q.tag === D) e.q = { ...u.q, stand: s }; if (o.eigen === false) delete e.eigen; schreibe(e); });
+  Object.keys(store.einst).forEach((id) => { const u = store.einst[id]; if (!istEinheit(id, u) || !((u.q && u.q.tag === D) || da.has(id))) return; const e = { ...u, id }; if (s && u.q && u.q.tag === D) e.q = { ...u.q, stand: s }; if (o.eigen === false && u.datum === D) delete e.eigen; schreibe(e); });
 }
 /* Setzt einen Tag. v: Tagestext { t, z, d } oder { einheiten: [Vorlagen] }.
    o.eigen: true = von Hand geändert, false = aus Code oder Backup. o.satz: Zeitstempel des Imports. */
 export function setzeTag(D, v, o = {}) {
   uebernehmen(D);
-  const alt = einheitenAm(D), da = heim(D, store), s = da.konflikt && o.eigen ? null : da.stand; let neu;   // offene zweite Fassung nicht stillschweigend verwerfen
+  // Aus Code oder Backup: Eine von einem anderen Tag hierher verschobene Einheit wird ersetzt, nicht umgeschrieben. Sie gehört weiter zu ihrem Plantag.
+  const alle = einheitenAm(D), alt = o.eigen === false ? alle.filter((u) => heimTag(u) === D) : alle, gaeste = o.eigen === false ? alle.filter((u) => heimTag(u) !== D) : [], da = heim(D, store), s = da.konflikt && o.eigen ? null : da.stand; let neu;   // offene zweite Fassung nicht stillschweigend verwerfen
   if (v.einheiten) neu = verbinde(D, alt, v.einheiten, o);
   else {
     const n = putzTag(v), war = tagText(alt), vorher = new Map(alt.map((u) => [u.id, u]));
@@ -220,19 +240,79 @@ export function setzeTag(D, v, o = {}) {
     // Details: von hinten bleibt jede Einheit bei ihrem Text, solange er unverändert dasteht, der Rest gehört zur ersten
     let d = n.d; for (let i = neu.length - 1; i >= 0; i--) { const u = neu[i], x = (vorher.get(u.id) || {}).details; delete u.details; if (i && x && d.endsWith('\n\n' + x)) { u.details = x; d = d.slice(0, -x.length - 2); } else if (i && x && d === x) { u.details = x; d = ''; } else if (!i && d) u.details = d; }
   }
-  setze(D, neu, alt, s, o);
+  setze(D, neu, o.gaeste ? alt : alle, s, o);
+  // Ersetzt der Code eine hierher verschobene, schon abgehakte Einheit durch eine gleichnamige, bleibt sie erledigt
+  if (!o.gaeste) gaeste.filter((u) => istErledigt(u)).forEach((g) => { const n = einheitenAm(D).find((u) => u.art === g.art && nameKey(u) === nameKey(g) && !istErledigt(u)); if (n) setzeErledigt(n, true); });
 }
+// ---- Einzelne Einheiten ändern (danach save() aufrufen) ----
+// Führt eine Änderung aus und liefert die Funktion zum Zurücknehmen. Zurückgenommen wird nur, was seitdem niemand sonst geändert hat.
+// Einträge werden dabei nie gelöscht, sondern zurückgeschrieben: Ein Löschmarker könnte beim Abgleich andere Einheiten des Tages mitreißen.
+export function mitRueckweg(tage, fn) {
+  tage.forEach(uebernehmen);
+  const vor = new Map(Object.entries(store.einst).filter(([id]) => /^u-/.test(id)));
+  fn();
+  const neu = new Map(Object.entries(store.einst).filter(([id, x]) => /^u-/.test(id) && vor.get(id) !== x));
+  return () => {
+    if ([...neu].some(([id, x]) => canon(store.einst[id]) !== canon(x))) return false;
+    neu.forEach((x, id) => schreibRoh(id, vor.has(id) ? vor.get(id) : { ...x, weg: true })); return true;
+  };
+}
+const einheit = (id) => { const u = store.einst[id]; return istEinheit(id, u) ? { ...u, id } : null; };
+const platz = (D, art) => { const P = einheitenAm(D).map((u) => u.pos || 0); return !P.length ? 0 : art === 'lauf' ? Math.min(...P) - 1 : Math.max(...P) + 1; };   // Läufe stehen am Tag oben
+export const beweglich = (u) => u.art !== 'ruhe';
+/* Verschiebt eine Einheit von Tag „von“ nach „nach“. tausch: Liste von ids, die im Gegenzug nach „von“ wandern.
+   Ein Ruhetag am Ziel wandert mit, wenn der alte Tag dadurch leer wird, sonst entfällt er. Ergebnis: Funktion zum Zurücknehmen oder null. */
+export function verschiebe(id, von, nach, tausch = []) {
+  if (von === nach || !isDate(nach)) return null;
+  if (!einheitenAm(von).some((u) => u.id === id)) return null;
+  return mitRueckweg([von, nach], () => {
+    const leg = (x, D) => { const u = einheit(x); if (u) schreibe({ ...u, datum: D, pos: platz(D, u.art), eigen: 1 }); };
+    const ruhe = einheitenAm(nach).filter((u) => u.art === 'ruhe').map((u) => u.id);
+    leg(id, nach); tausch.forEach((x) => leg(x, von));
+    const leer = !einheitenAm(von).length;
+    ruhe.forEach((x) => { if (leer) leg(x, von); else schreibe({ ...einheit(x), weg: true, eigen: 1 }); });
+  });
+}
+// Neue Einheit an einem Tag. Ein Ruhetag an dem Tag entfällt dabei.
+export function lege(D, v) {
+  return mitRueckweg([D], () => {
+    const da = heim(D, store), alt = einheitenAm(D), id = freieId(D, v, true, new Set()) + '-' + Math.random().toString(36).slice(2, 6),   // Zufall: Zwei Geräte können am selben Tag Gleichnamiges anlegen, ohne dass eines verschwindet
+      e = { ...v, v: 2, id, datum: D, pos: platz(D, v.art), eigen: 1, q: { tag: D } };
+    if (!da.konflikt) e.q.stand = da.stand;
+    if (v.art !== 'ruhe' && v.art !== 'notiz') alt.filter((u) => u.art === 'ruhe').forEach((u) => schreibe({ ...u, weg: true, eigen: 1 }));
+    schreibe(mitHk(D, [e], true)[0]);
+  });
+}
+export function aendere(id, D, v) {
+  return mitRueckweg([D], () => {
+    const u = einheit(id); if (!u) return; const e = { ...u, eigen: 1 };
+    INHALT.forEach((k) => { if (v[k] == null) delete e[k]; else e[k] = v[k]; });
+    if (!u.grund) { if (v.status) e.status = v.status; else delete e.status; }
+    if (nameKey(u) !== nameKey(e)) { delete e.laufId; delete e.hk; }
+    schreibe(mitHk(heimTag(e), [e], true)[0]);
+  });
+}
+export const entferne = (id, D) => mitRueckweg([D], () => { const u = einheit(id); if (u) schreibe({ ...u, weg: true, eigen: 1 }); });
+// Ausfall von Hand: grund ist ein kurzer Text oder 'ohne'. null nimmt den Ausfall zurück.
+export const falleAus = (id, D, grund) => mitRueckweg([D], () => { const u = einheit(id); if (!u) return; const e = { ...u, eigen: 1 }; if (grund) { e.status = 'entfallen'; e.grund = String(grund).slice(0, 60); } else { delete e.status; delete e.grund; } schreibe(e); });
 // Zwei Fassungen eines Tages: die eigene behalten oder die aus dem Wochenplan des anderen Geräts nehmen
 export function loeseKonflikt(D, meine) {
   const x = heim(D, store); if (!x.konflikt) return;
-  if (meine) setze(D, x.U, [], x.stand, {}); else setzeTag(D, planTag(D, store), { eigen: false });
+  if (meine) { setze(D, x.U, [], x.stand, {}); return; }
+  // Von hier weggeschobene Einheiten bleiben an ihrem Tag und bekommen den neuen Inhalt, statt hier ein zweites Mal zu entstehen. Gäste bleiben.
+  const fort = x.roh.filter((u) => !u.weg && u.datum !== D), neu = ausText(planTag(D, store), x.U).filter((v) => {
+    const i = fort.findIndex((u) => u.art === v.art && nameKey(u) === nameKey(v)); if (i < 0) return true;
+    const u = fort.splice(i, 1)[0], e = { ...u, q: { ...u.q, stand: x.stand } }; INHALT.forEach((k) => { if (v[k] == null) delete e[k]; else e[k] = v[k]; }); schreibe(e); return false;
+  });
+  setzeTag(D, { einheiten: neu }, { eigen: false, gaeste: true });
 }
 // Backup: gespeicherte Einheiten eines Tages unverändert zurückholen
 export function setzeRoh(D, roh, o = {}) {
   if (o.frisch) { roh.forEach(schreibe); return; }
   uebernehmen(D);
   const s = heim(D, store).stand, da = new Set(roh.map((u) => u.id));
-  (index(store).heim.get(D) || []).concat(einheitenAm(D)).forEach((u) => { if (!da.has(u.id) && !u.weg) schreibe({ ...u, weg: true }); });
+  const fremd = o.fremd || new Set();   // landet im selben Zug an einem anderen Tag
+  (index(store).heim.get(D) || []).filter((u) => u.datum === D).concat(einheitenAm(D)).forEach((u) => { if (!da.has(u.id) && !fremd.has(u.id) && !u.weg) schreibe({ ...u, weg: true }); });
   // Gezeigt wird genau, was die Vorschau zeigte: Verdecktes gilt als gelöscht, ein neuerer Code von hier blendet nichts aus
   roh.forEach((u) => { const e = o.offen ? { ...u } : { ...u, q: { ...u.q, stand: s } }; if (!u.weg) { if (o.zeigt.has(u.id)) delete e.satz; else e.weg = true; } schreibe(e); });
   if (o.offen) {   // Im Backup standen noch zwei Fassungen: die zweite, aus dem Wochenplan, mitnehmen, damit die Frage offen bleibt
@@ -240,5 +320,13 @@ export function setzeRoh(D, roh, o = {}) {
     [['tage', o.offen.t], ['kurz', o.offen.z], ['details', o.offen.d]].forEach(([f, x]) => { if (x) (w[f] = isObj(w[f]) ? w[f] : {})[k] = x; else if (isObj(w[f])) delete w[f][k]; });
     store.plan[mo] = w; Z.rev++;
   }
+}
+/* Backup: eine Einheit, die im Backup von einem anderen Plantag hierher verschoben war. Steht sie auf diesem Gerät an einem Tag,
+   den der Nutzer behalten will (bleibt), kommt eine Kopie, sonst wandert sie. */
+export function setzeGast(D, u, bleibt, offen) {
+  const H = heimTag(u); uebernehmen(H); uebernehmen(D);
+  const da = einheit(u.id);
+  if (da && !da.weg && da.datum !== D && bleibt(da.datum)) { const e = { ...u, id: freieId(D, u, true, new Set()), q: { tag: D, stand: heim(D, store).stand } }; delete e.satz; schreibe(mitHk(D, [e])[0]); return; }
+  schreibe({ ...u, datum: D, q: offen ? u.q : { ...u.q, stand: heim(H, store).stand } });
 }
 export const heimRoh = (D, st = store) => index(st).heim.get(D) || [];
