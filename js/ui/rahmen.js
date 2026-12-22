@@ -22,9 +22,11 @@ export const R_ = { openDays: new Set(), wk: 0, view: 'heute', train: 'umfang', 
 let unten = false;
 export function go(v, still) {
   if (v === 'verlauf') R_.train = 'laeufe';
+  document.title = { heute: 'Heute', kalender: 'Kalender', analyse: 'Analyse', koerper: 'Körper', ziel: 'Ziel' }[bereich(v) || 'heute'] + ' · Lauf-Cockpit';
   v = bereich(v) || 'heute';
   const neu = v !== R_.view; R_.view = v;
   VIEWS.forEach((n) => $('#v-' + n).classList.toggle('on', n === v));
+  const an = $('#v-' + v); if (neu || !an.firstChild) { an.classList.add('auftritt'); clearTimeout(go.t); go.t = setTimeout(() => $$('.auftritt').forEach((x) => x.classList.remove('auftritt')), 700); }
   $$('.nav [data-go]').forEach((b) => { if (b.dataset.go === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   if (!still && location.hash !== '#' + v) {
     const st = history.state || {}, unter = v !== 'heute' || st.unter ? 1 : 0;

@@ -131,9 +131,9 @@ def handy_und_drehen(br):
     a = App(br, leer(plan={MO: WO, '2031-03-10': WO}), is_mobile=True, has_touch=True); p = a.p
     def passt(was):
         x = p.evaluate('[document.documentElement.scrollWidth,innerWidth]'); assert x[0] <= x[1], (was, x)
-    for w, h in ((412, 915), (360, 640), (915, 412), (640, 360), (1024, 768), (768, 1024), (1440, 960), (3440, 1300)):
+    for w, h in ((412, 915), (360, 640), (600, 900), (915, 412), (640, 360), (1024, 768), (768, 1024), (1440, 960), (3440, 1300)):
         p.set_viewport_size({'width': w, 'height': h}); a.ruhe()
-        for v in ('heute', 'kalender', 'analyse', 'koerper', 'ziel'): p.click(f'[data-go={v}]'); a.ruhe(); passt((w, h, v)); assert not [b for b in p.evaluate("[...document.querySelectorAll('.nav button')].filter(b=>b.offsetParent).map(b=>{const r=b.getBoundingClientRect();return [r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,b.textContent]})") if not b[0]], (w, h)
+        for v in ('heute', 'kalender', 'analyse', 'koerper', 'ziel'): p.click(f'[data-go={v}]'); a.ruhe(); passt((w, h, v)); assert p.evaluate("()=>{const a=document.querySelector('.view.on .topbar h1').getBoundingClientRect(),b=document.querySelector('.view.on .topbar .tr').getBoundingClientRect();return a.right<=b.left+1||a.bottom<=b.top+1}"), ('Kopfzeile', w, h, v); assert not [b for b in p.evaluate("[...document.querySelectorAll('.nav button')].filter(b=>b.offsetParent).map(b=>{const r=b.getBoundingClientRect();return [r.top>=0&&r.bottom<=innerHeight&&r.right<=innerWidth,b.textContent]})") if not b[0]], (w, h)
     p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); p.click('[data-go=kalender]'); p.click('.mt[data-tag="2031-03-12"]'); a.ruhe(); assert p.locator('#kl-2031-03-12.wahl').count()
     p.set_viewport_size({'width': 915, 'height': 412}); a.ruhe(); b = p.locator('.kt[data-tag="2031-03-12"].wahl').bounding_box(); assert b and b['y'] >= 0 and b['y'] + b['height'] <= 412, b
     p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); assert p.locator('#kl-2031-03-12.wahl').count(); fertig(a)

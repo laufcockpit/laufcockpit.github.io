@@ -16,3 +16,4 @@ Tests mit erfundenen Daten (brauchen python-playwright mit Chromium). `BREITE=12
 - `python3 tests/test_modell.py`: Datenmodell, Abgleich zwischen Geräten und mit den Versionen 15 und 16, Backup.
 - `python3 tests/test_kalender.py`: Kalender, Verschieben, Anlegen, Ausfall, Eintragen aus dem Plan, Backup und Abgleich mit verschobenen Einheiten.
 - `python3 tests/test_auswertung.py`: Tempo bei gleichem Puls, Beschwerden nach Stelle, Wochenbericht, Läufe-Tabelle, Heute, Ziel.
+- `python3 tests/test_bedienung.py`: Dunkelmodus, Kontrast in beiden Darstellungen, Tastaturkürzel, Bedienung ohne Maus.

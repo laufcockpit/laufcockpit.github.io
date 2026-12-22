@@ -39,6 +39,7 @@ function dayPreview(it, x) {
 function paintApply() {
   const b = $('#i-apply'), n = pending.items.filter((it) => it.art !== 'gleich').length;
   const offen = pending.items.flatMap((it) => (it.days || []).filter((x) => !x.wahl).map((x) => TAGN[x.i]));
+  $('#i-prev .section-t').textContent = n ? 'Das wird übernommen' : 'Alles davon ist schon da';
   b.disabled = !n || !!offen.length;
   b.textContent = !n ? 'Nichts zu übernehmen' : offen.length ? 'Erst wählen: ' + offen.slice(0, 4).join(', ') + (offen.length > 4 ? ' …' : '') : n === 1 ? 'Übernehmen' : n + ' Einträge übernehmen';
 }

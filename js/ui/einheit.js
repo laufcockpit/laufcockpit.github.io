@@ -18,6 +18,7 @@ function melde(rueck, text) {
   toast(text, { text: 'Rückgängig', fn: () => { if (rueck()) { save(); neuZeichnen(); toast('Zurückgenommen'); } else toast('Der Tag wurde inzwischen geändert. Bitte von Hand anpassen.'); } });
   return true;
 }
+const reihe = (N) => (N.length > 1 ? N.slice(0, -1).join(', ') + ' und ' + N[N.length - 1] : N[0]);
 const finde = (id, D) => einheitenAm(D).find((u) => u.id === id);
 const L = () => laeufeNachTag(runs());
 // Was am Zieltag im Weg steht: geplante Einheiten, die noch nicht erledigt sind
@@ -28,7 +29,7 @@ function tuVerschieben(u, von, nach, tausch) {
   if (nach < todayIso()) { toast('Dieser Tag ist inzwischen vorbei.'); return; }
   tausch = tausch.filter((x) => finde(x.id, nach));   // inzwischen woandershin gelegt: nicht mitziehen
   const h1 = hinweise([{ u, nach }, ...tausch.map((x) => ({ u: x, nach: von }))], L());
-  const ok = melde(verschiebe(u.id, von, nach, tausch.map((x) => x.id)), nameVon(u) + ' ist jetzt am ' + kurzTag(nach) + (tausch.length ? ', dafür ' + tausch.map(nameVon).join(' und ') + ' am ' + kurzTag(von) : '') + '.' + (h1.length ? ' ' + h1.join(' ') : ''));
+  const ok = melde(verschiebe(u.id, von, nach, tausch.map((x) => x.id)), nameVon(u) + ' ist jetzt am ' + kurzTag(nach) + (tausch.length ? ', dafür ' + reihe(tausch.map(nameVon)) + ' am ' + kurzTag(von) : '') + (h1.length ? ' ' + h1.join(' ') : ''));
   if (ok && spalteFrei() && tagSteht()) openTag(nach, { id: u.id });
 }
 // Nach dem Ziehen mit der Maus: freier Tag geht sofort, sonst fragt der Bogen
@@ -43,7 +44,7 @@ function paintMove() {
   $('#mv-t').textContent = nameVon(u) + ' verschieben';
   const tage = h('div', { class: 'mvg', role: 'group', 'aria-label': 'Neuer Tag' }, TAGN.map((n) => h('span', { class: 'mvk', 'aria-hidden': 'true', text: n })), Array.from({ length: 21 }, (_, i) => {
     const D = addDays(ab, i), B = tagBild(D, M);
-    return h('button', { type: 'button', class: 'mvd' + (D === von ? ' von' : '') + (D === t ? ' heute' : ''), disabled: D < t || D === von, 'aria-pressed': String(D === nach), 'aria-label': dLong(D) + ': ' + beschreibe(B), onclick: () => { mv.nach = D; paintMove(); const b = $('.mvd[aria-pressed="true"]', $('#s-move')); if (b) b.focus(); } },
+    return h('button', { type: 'button', class: 'mvd' + (D === von ? ' von' : '') + (D === t ? ' heute' : ''), disabled: D < t || D === von, 'aria-pressed': String(D === nach), 'aria-label': dLong(D) + ': ' + beschreibe(B), onclick: () => { mv.nach = D; paintMove(); const b = $('.mvd[aria-pressed="true"]', $('#s-move')), i = $('.mvinfo', $('#s-move')); if (b) b.focus({ preventScroll: true }); if (i) i.scrollIntoView({ block: 'nearest' }); } },
       h('b', { text: parse(D).getUTCDate() }), h('span', { class: 'mvz' }, B.zeilen.filter((z) => z.status !== 'frei').slice(0, 3).map((z) => h('i', { class: 'fm f-' + zeilenTyp(z) }))));
   }));
   const spaeter = h('div', { class: 'f' }, h('label', { for: 'mv-datum', text: 'Oder ein anderes Datum' }), h('input', { id: 'mv-datum', type: 'date', min: t, value: nach || '', onchange: (e) => { const D = e.target.value; if (isDate(D) && D >= t && D !== von) { mv.nach = D; paintMove(); } } }));
@@ -93,7 +94,9 @@ f.addEventListener('submit', (e) => {
   if (mNeu) { delete soll.km; if (min == null) delete soll.min; else soll.min = min; }
   if (u && tNeu && zahl(titel) !== zahl(u.titel)) delete soll.kern;   // anderer Umfang im Titel: der alte Kernteil passt nicht mehr
   // Unverändert gelassene Angaben genau so behalten, auch Spannen wie 85–90′
-  const kurz = u && u.kurz && !kNeu && !mNeu ? u.kurz : label ? label.replace(/\s*[+/]\s*/g, ' ') + (min ? ' ' + Math.round(min) + '′' : '') : '';
+  // Neuer Titel mit anderem ersten Wort oder andere Art: Der alte Kurzname („Locker“) würde nicht mehr stimmen und wird neu gebildet
+  const wort = (x) => kurzVon({ titel: x }).label.toLowerCase(), alt = u && !kNeu && tNeu && titel && (wort(titel) !== wort(u.titel) || art !== u.art || typ !== u.typ);
+  const kurz = alt ? '' : u && u.kurz && !kNeu && !mNeu ? u.kurz : label ? label.replace(/\s*[+/]\s*/g, ' ') + (min ? ' ' + Math.round(min) + '′' : '') : '';
   const v = cleanEinheiten([{ art, typ, titel: titel.replace(/ \+ /g, ', '), kurz, details: dNeu ? $('#u-details').value.trim() : '', soll }])[0];
   if (!v) { err.textContent = 'Diese Einheit ließ sich nicht speichern.'; return; }
   if (min == null && v.soll && mNeu) delete v.soll.min;

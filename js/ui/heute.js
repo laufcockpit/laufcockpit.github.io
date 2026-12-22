@@ -10,7 +10,7 @@ import { $, breit, h, icon, tag, topbar, zeichen } from './dom.js';
 import { wochenZahlen, zeile } from './kalender.js';
 import { chartPuls } from './puls.js';
 import { go, R_, render } from './rahmen.js';
-import { abhaken, ablauf, aktionen, fakt, fakten, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tag.js';
+import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tag.js';
 
 // Einmaliger Hinweis beim Sprung von Version 15 oder älter, bevor sich am Plan etwas ändert
 const HINWEIS_KEY = 'laufcockpit.hinweis';
@@ -50,13 +50,13 @@ function bahn(W, t) {
 function kachel(z) {
   if (z.status === 'frei') return h('span', { class: 'frei', text: 'Frei' });
   const zahl = zeilenZahl(z);
-  return h('span', { class: 'bk ez-' + z.status, 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null }, zeichen(zeilenTyp(z)), z.status === 'entfallen' ? h('span', { class: 'bn', text: 'entfiel' }) : zahl ? h('span', { class: 'bn', text: zahl }) : z.status === 'erledigt' ? icon('haken', 'eh') : null);
+  return h('span', { class: 'bk ez-' + z.status + (z.u && frisch.id === z.u.id ? ' frisch' : ''), 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null }, zeichen(zeilenTyp(z)), z.status === 'entfallen' ? h('span', { class: 'bn', text: 'entfiel' }) : zahl ? h('span', { class: 'bn', text: zahl }) : z.status === 'erledigt' ? icon('haken', 'eh') : null);
 }
 
 // ---- Was heute dran ist ----
 function gymZeile(u) {
   const on = istErledigt(u), e = kurzVon(u);
-  return h('button', { class: 'gchk' + (on ? ' on' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), 'data-fk': 'gym-' + u.id, onclick: () => abhaken(u) },
+  return h('button', { class: 'gchk' + (on ? ' on' : '') + (frisch.id === u.id ? ' frisch' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), 'data-fk': 'gym-' + u.id, onclick: () => abhaken(u) },
     h('span', { class: 'gbox' }, icon('haken')), h('span', { class: 'gl', text: e.label + (e.dur ? ' ' + e.dur : '') }), h('span', { class: 'gs', text: on ? 'erledigt' : 'abhaken' }));
 }
 function dran(W, L, t) {
@@ -76,7 +76,7 @@ function dran(W, L, t) {
     if (r) box.append(...[laufFakten(r), koerperTags(r), r.notiz ? h('p', { class: 'notiz', text: r.notiz }) : null].filter(Boolean));
     const f = fakten([!fertig && fakt('Tempo', s.pace_s ? pace(s.pace_s) + ' /km' : ''), !fertig && fakt('Kernteil', s.kern || ''), !fertig && fakt('Distanz', s.km ? de(s.km, 1) + ' km' : ''), fakt('Bedarf heute', ern ? 'ca. ' + de(ern.aktiv ? ern.ziel : ern.bedarf, 0) + ' kcal' + (ern.aktiv ? ' (Diät)' : '') : ''), fakt('Eiweiß, KH, Fett', ern ? ern.prot + ', ' + ern.carb + ', ' + ern.fat + ' g' : '')]); if (f) { f.classList.add('zwei'); box.append(f); }
     if (!fertig && u.details) box.append(h('div', { class: 'dabl' }, ablauf(u.details)));
-    if (!fertig && u.art === 'lauf') { const z = zuletzt(u, t); if (z) box.append(z); }
+    if (!fertig && u.art === 'lauf') { const z = zuletzt(u, t, 'h3'); if (z) box.append(z); }
     const rest = Z.filter((z) => z !== haupt);
     if (rest.length) box.append(h('div', { class: 'drest' }, h('h3', { text: 'Außerdem heute' }), rest.map((z) => (z.u && ['gym', 'sonst'].includes(z.u.art) && z.status !== 'entfallen' ? gymZeile(z.u) : zeilenKnopf(z, t)))));
   }
@@ -86,10 +86,10 @@ function dran(W, L, t) {
   box.append(h('button', { type: 'button', class: 'morgen', onclick: () => statt(() => openTag(M.D)) }, h('span', { class: 'mk', text: 'Morgen' }), mz.length ? zeichen(zeilenTyp(mz[0])) : null, h('b', { text: mz.length ? mz.map((z) => zeilenName(z) + (zeilenZahl(z) ? ' ' + zeilenZahl(z) : '')).join(', ') : M.zeilen.length ? 'Frei' : 'Nichts geplant' }), icon('rechts')));
   return box;
 }
-const zeilenKnopf = (z, D, mitTag) => h('button', { type: 'button', class: 'zk', onclick: () => statt(() => openTag(D, { id: z.u && z.u.id, lauf: z.r && z.r.id })) }, mitTag ? h('span', { class: 'mk', text: TAGN[(parse(D).getUTCDay() + 6) % 7] }) : null, zeichen(zeilenTyp(z)), h('b', { text: zeilenName(z) }), h('span', { class: 'zz', text: z.status === 'offen' ? 'nicht eingetragen' : z.status === 'entfallen' ? 'entfiel' : zeilenZahl(z) + (z.r && z.r.km ? ' km' : '') }), icon('rechts'));
+const zeilenKnopf = (z, D, mitTag) => h('button', { type: 'button', class: 'zk', onclick: () => statt(() => openTag(D, { id: z.u && z.u.id, lauf: z.r && z.r.id })) }, mitTag ? h('span', { class: 'mk', text: TAGN[(parse(D).getUTCDay() + 6) % 7] }) : null, zeichen(zeilenTyp(z)), h('b', { text: zeilenName(z) }), h('span', { class: 'zz', text: z.status === 'offen' ? (z.u.art === 'gym' ? 'nicht abgehakt' : 'nicht eingetragen') : z.status === 'entfallen' ? 'entfiel' : zeilenZahl(z) + (z.r && z.r.km ? ' km' : '') }), icon('rechts'));
 
 // ---- Rechte Seite ----
-function teil(titel, aside, ziel, ...inhalt) { return h('div', { class: 'hs' }, h('div', { class: 'hsh' }, h('h2', null, h('button', { type: 'button', onclick: ziel }, titel)), aside ? h('span', { class: 'aside', text: aside }) : null), inhalt); }
+function teil(titel, aside, ziel, ...inhalt) { return h('div', { class: 'hs' }, h('div', { class: 'hsh' }, h('h2', null, h('button', { type: 'button', onclick: ziel }, titel, icon('rechts'))), aside ? h('span', { class: 'aside', text: aside }) : null), inhalt); }
 const analyse = (tab) => () => { R_.train = tab; go('analyse'); };
 function seite(R, t) {
   const el = h('section', { class: 'panel seite', 'aria-label': 'Richtung und Ziel' }), E = pulsTempo(R), host = h('div', { class: 'chart' });
@@ -101,7 +101,7 @@ function seite(R, t) {
     el.append(teil(g.name, tage === 0 ? 'heute' : tage < 14 ? 'noch ' + tage + (tage === 1 ? ' Tag' : ' Tage') : 'noch ' + wo + ' Wochen', () => go('ziel'), h('p', { class: 'hz' }, h('b', { text: pr ? dur(pr.t) : '–' }), ' Schätzung heute, Ziel ' + dur(g.zielzeit_s), pr ? tag(v.txt, v.cls) : null), pr && p0 && p0.t > g.zielzeit_s ? goalBar(p0, pr, g) : null));
   } else el.append(teil('Ziel', null, () => go('ziel'), h('p', { class: 'hint', text: 'Noch kein Wettkampf eingetragen.' })));
   const lg = langGrenze(R, t);
-  if (lg) el.append(teil('Längster Lauf', 'letzte 30 Tage', analyse('long'), h('p', { class: 'hz' }, h('b', { text: de(lg.km, 1) }), ' km, der nächste höchstens etwa ' + de(lg.bis, 1) + ' km')));
+  if (lg) el.append(teil('Längster Lauf', 'letzte 30 Tage', analyse('long'), h('p', { class: 'hz' }, h('b', { text: de(lg.km, 1) }), ' km, der nächste höchstens etwa ' + de(lg.bis, 1) + '\u00a0km')));
   el.append(koerperTeil(R));
   return { el, zeichne() { if (E) chartPuls(host, E, { klein: true }); } };
 }

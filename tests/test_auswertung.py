@@ -19,7 +19,7 @@ def puls_erkennt_richtung_und_streuung(br):   # 6:30 bei 150, dann alle 10 Tage 
     c.p.click('[data-go=analyse]'); c.p.click('.seg >> text=Puls'); t = c.p.inner_text('.view.on'); assert 'Band' in t and 'Draußen' not in t; fertig(a, b, c)
 @test
 def grenze_langer_lauf(br):
-    a = App(br, leer(laeufe={'alt': lauf(tage(31), typ='Long', km=18, dauer_s=7000), 'neu': lauf(tage(20), typ='Long', km=13, dauer_s=5200), 'k': lauf(tage(2))})); g = js(a, '__lc.langGrenze(__lc.runs())'); gl((g['km'], g['bis']), (13, 14.3)); assert '14,3 km' in a.p.inner_text('#v-heute')
+    a = App(br, leer(laeufe={'alt': lauf(tage(31), typ='Long', km=18, dauer_s=7000), 'neu': lauf(tage(20), typ='Long', km=13, dauer_s=5200), 'k': lauf(tage(2))})); g = js(a, '__lc.langGrenze(__lc.runs())'); gl((g['km'], g['bis']), (13, 14.3)); assert '14,3\xa0km' in a.p.inner_text('#v-heute')
     b = App(br, leer(laeufe={'x': lauf('2031-03-20')}))   # Fehler 15: Lauf nur in der Zukunft
     for v in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): b.p.click(f'[data-go={v}]'); assert 'Fehler aufgetreten' not in b.p.inner_text('.view.on'), v
     for tab in ('Umfang', 'Puls', 'Qualität', 'Long', 'Strecken', 'Läufe'): a.p.click('[data-go=analyse]'); a.p.click(f'.seg >> text={tab}'); assert 'Fehler aufgetreten' not in a.p.inner_text('.view.on'), tab
@@ -45,7 +45,7 @@ def laeufe_tabelle(br):
     L = {f'l{i}': lauf(tage(9 * i), km=5 + i, dauer_s=(5 + i) * (400 - 5 * i), hf=140 + i, **({'notiz': 'Regen am See'} if i == 3 else {})) for i in range(12)}; L['ohne'] = {'datum': tage(1), 'typ': 'Long', 'dauer_s': 5000}
     a = App(br, leer(laeufe=L)); p = a.p; p.click('[data-go=analyse]'); p.click('.seg >> text=Läufe'); sp = lambda n: [x.strip() for x in p.locator(f'.ltab tbody tr td:nth-child({n})').all_inner_texts()]
     p.click('.ltab thead >> text=km'); gl(sp(4)[0], '16,00'); gl(sp(4)[-1], '–'); p.click('.ltab thead >> text=km'); gl((sp(4)[0], sp(4)[-1]), ('5,00', '–')); gl(p.evaluate('document.activeElement.dataset.sort'), 'km')
-    p.click('.ltab thead >> text=Tempo'); gl(sp(6)[0], '5:45'); p.fill('#l-suche', 'see regen'); gl(p.locator('.ltab tbody tr').count(), 1); gl(p.evaluate('document.activeElement.id'), 'l-suche'); p.fill('#l-suche', ''); p.click('.lkopf >> text=Long Run'); gl(p.locator('.ltab tbody tr').count(), 1); fertig(a)
+    p.click('.ltab thead >> text=Tempo'); gl(sp(6)[0], '5:45'); p.fill('#l-suche', 'see regen'); a.ruhe(); gl(p.locator('.ltab tbody tr').count(), 1); gl(p.evaluate('document.activeElement.id'), 'l-suche'); p.fill('#l-suche', ''); a.ruhe(); p.click('.lkopf >> text=Long Run'); gl(p.locator('.ltab tbody tr').count(), 1); fertig(a)
     p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); p.click('.lkopf >> text=Alle'); p.select_option('#l-sort', 'km:ab'); assert '16,00' in p.locator('.view.on .list .row').first.inner_text(); fertig(a)
 @test
 def rennwoche_ist_nicht_vorbei(br):
@@ -59,4 +59,20 @@ def heute_zeigt_was_dran_ist(br):
     p.click('.dran .gchk'); a.ruhe(); gl(a.status(2), [True]); p.click('text=Diesen Lauf eintragen'); a.ruhe(); p.fill('#r-km', '7'); p.fill('#r-dauer', '46:00'); p.click('#f-run [type=submit]'); a.ruhe(); a.zu(); t = p.inner_text('.dran'); assert 'Heute erledigt' in t and '7,00 km' in t, t
     p.click('.dran .zk >> text=Schwelle'); a.ruhe(); assert 'Montag, 3. März' in p.inner_text('#s-tag-t'); a.zu(); p.click('.bl[data-tag="2031-03-04"] .ez'); a.ruhe(); assert 'Push' in p.inner_text('#tag-b h3'); a.zu()
     b = App(br, leer(plan={MO: {'tage': {'mi': 'Frei', 'fr': 'Locker 30 min'}, 'kurz': {'fr': 'Locker 30′'}}})); t = b.p.inner_text('.dran'); assert 'Als Nächstes am Freitag: Locker 30′' in t, t; c = App(br); assert 'Backup laden' in c.p.inner_text('.view.on'); fertig(a, b, c)
+# ---- Befunde der unabhängigen Schlussprüfung ----
+@test
+def ausfall_zaehlt_kuenftig_nicht(br):
+    a = App(br, leer(plan={MO: WO, '2031-03-10': WO}, laeufe={f'l{i}': lauf(tage(3 * i + 1)) for i in range(6)})); W = "w=>{const L=__lc.laeufeNachTag(__lc.runs()),W=__lc.wochenBild(w,L,__lc.ueblich(__lc.runs()));return [W.laufSoll,W.gymSoll,Math.round(W.min),W.kmSoll>0]}"
+    gl(js(a, W, '2031-03-10'), [4, 3, 213, True]); js(a, "()=>{for(let i=10;i<17;i++){const D='2031-03-'+i;__lc.einheitenAm(D).filter(u=>u.art==='lauf').forEach(u=>__lc.falleAus(u.id,D,'krank'))}__lc.save();__lc.render()}"); gl(js(a, W, '2031-03-10'), [0, 3, 0, False]); fertig(a)
+@test
+def neuer_titel_aendert_den_namen(br):
+    a = App(br, leer(plan={MO: {**WO, 'tage': {**WO['tage'], 'sa': 'Frei', 'do': 'Physiotermin 17 Uhr'}, 'kurz': {**WO['kurz'], 'sa': 'Frei', 'do': ''}}})); p = a.p; auf = lambda i: (a.auf(i), p.click('#tag-b >> text=/^Bearbeiten$/'), a.ruhe())
+    auf(4); p.click('[data-chips=ltyp] >> text=Qualität'); p.fill('#u-titel', 'Schwelle 3×8 min'); p.fill('#u-min', '55'); p.click('#f-einheit [type=submit]'); a.ruhe(); u = a.ein(tag(4))[0]; gl((u['kurz'], u['typ']), ('Schwelle 55′', 'Qualität'))
+    auf(6); p.fill('#u-titel', 'Long Run 95 min wellig'); p.click('#f-einheit [type=submit]'); a.ruhe(); gl(a.ein(tag(6))[0]['kurz'], 'Long Run 85–90′'); a.edit(sa='Dauerlauf 45 min'); gl([(u['art'], u.get('titel')) for u in a.ein(tag(5))], [('lauf', 'Dauerlauf 45 min')])
+    p.click('[data-go=kalender]'); a.ruhe(); assert 'Physiotermin' in p.inner_text(f'.kt[data-tag="{tag(3)}"]') and 'Dauerlauf' in p.inner_text(f'.kt[data-tag="{tag(5)}"]'); fertig(a)
+@test
+def lange_notiz_und_viele_laeufe(br):
+    a = App(br, leer(laeufe={**{f'm{i}': lauf(tage(i + 1), hf=150) for i in range(620)}, 'z': lauf(tage(0), typ='Long', ferse=1, notiz='https://beispiel.invalid/' + 'x' * 200)})); p = a.p; p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); p.click('text=Ausblenden') if p.locator('text=Ausblenden').count() else None
+    for b in ('heute', 'kalender', 'koerper', 'analyse'): p.click(f'[data-go={b}]'); a.ruhe(); w = p.evaluate('[document.documentElement.scrollWidth,innerWidth]'); assert w[0] <= w[1], (b, w)
+    p.click('.seg >> text=Läufe'); assert p.locator('.view.on .row').count() < 300; p.select_option('#l-monat', tage(600)[:7]); p.wait_for_timeout(100); assert p.locator(f'[data-monat="{tage(600)[:7]}"]').count() == 1; p.set_viewport_size({'width': 1440, 'height': 900}); a.ruhe(); t = p.evaluate("()=>{const t=performance.now();__lc.render();return performance.now()-t}"); assert p.locator('.ltab tbody tr').count() >= 80; p.click('.ltab thead >> text=km'); fertig(a)
 if __name__ == '__main__': laufe()

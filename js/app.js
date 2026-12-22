@@ -5,7 +5,8 @@ import { aendere, ausText, einheitenAm, entferne, falleAus, istErledigt, konflik
 import { hinweise, laeufeNachTag, tagBild, ueblich, wochenBild } from './planung.js';
 import { ernTag, langGrenze, pulsRichtung, pulsTempo, weekSummary } from './rechnen.js';
 import { CFG_KEY, KEY, load, loadCfg, loadMeta, META_KEY, rufe, save, store, Z } from './store.js';
-import { B, statt } from './ui/bogen.js';
+import { B } from './ui/bogen.js';
+import { zeigeDarstellung } from './ui/darstellung.js';
 import { toast } from './ui/dom.js';
 import { openImport } from './ui/einfuegen.js';
 import { runSync, S, syncSoon } from './ui/geraete.js';
@@ -21,6 +22,7 @@ window.addEventListener('storage', (e) => {
   neuZeichnen();
 });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+zeigeDarstellung();
 const BOOT_HREF = location.href;
 // Fehlt der Datenspeicher, obwohl es Abgleich-Angaben gibt, dürfen daraus keine Löschungen werden
 if (load() === 'leer') { hinweisErledigt(); try { localStorage.removeItem(META_KEY); } catch (e) {} }

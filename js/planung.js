@@ -4,7 +4,10 @@ import { einheitenAm, istErledigt, konfliktAm, kurzVon } from './modell.js';
 
 export function laeufeNachTag(R) { const m = new Map(); R.forEach((r) => { const a = m.get(r.datum); if (a) a.push(r); else m.set(r.datum, [r]); }); return m; }
 // Name einer Einheit in einer Zeile des Kalenders
-export const nameVon = (u) => kurzVon(u).label || u.titel || (u.art === 'notiz' ? 'Notiz' : 'Einheit');
+export const nameVon = (u) => {
+  const n = kurzVon(u).label; if (!u.kurz && n.length === 7 && u.titel) return u.titel.trim().split(/[\s:,–-]+/)[0].slice(0, 16);   // ohne Bahn-Text kürzt das Modell auf sieben Zeichen (daran hängen Haken), angezeigt wird das ganze Wort
+  return n || u.titel || (u.art === 'notiz' ? 'Notiz' : 'Einheit');
+};
 export const laufName = (r) => (r.typ === 'Qualität' && r.intensitaet ? r.intensitaet : TYPN[r.typ] || r.typ);
 /* Ein Tag, wie ihn Kalender und Detailspalte zeigen. zeilen: { u, r, status } mit
    status: geplant | erledigt | offen (vorbei, nicht eingetragen) | entfallen | ungeplant | vorbei | frei | notiz.
@@ -45,7 +48,7 @@ export function wochenBild(mo, L, T, t = todayIso()) {
       if (z.u) w.plan = true;
       if (z.r) { w.km += z.r.km || 0; w.laeufe++; }
       if (z.status === 'ungeplant') w.plus++;
-      if (!z.u) return;
+      if (!z.u || (w.zukunft && z.status === 'entfallen')) return;   // künftig: Was ausfällt, gehört nicht mehr zum Plan. Sonst zählt der ursprüngliche Plan.
       if (z.u.art === 'lauf') { w.laufSoll++; if (z.r) w.laufIst++; const k = kmSoll(z.u, T); if (k) w.kmSoll += k; else w.luecke = true; if (z.u.soll && z.u.soll.min && z.status !== 'entfallen') w.min += z.u.soll.min; }
       if (z.u.art === 'gym') { w.gymSoll++; if (z.status === 'erledigt') w.gymIst++; }
     });

@@ -52,7 +52,7 @@ export function cleanEinheiten(a) {
   return a.filter(isObj).slice(0, 6).map((x) => {
     let titel = tx(x.titel, 80).replace(/ \+ /g, ', '), kurz = tx(x.kurz, 40).replace(/\s*[+/]\s*/g, ' ').trim(); const details = tx(x.details, 1500); if (!titel && !kurz) return null;
     // Titel und Bahn-Text immer beide füllen, dann lässt sich der Tag im Plan-Editor eindeutig zurücklesen
-    if (!titel) titel = kurz; if (!kurz) { const m = isObj(x.soll) && +x.soll.min; const w = titel.replace(/^(gym|krafttraining)\s+(?=\S)/i, ''); kurz = (/^\d/.test(w) ? w.replace(/[+/:,–].*$/, '').slice(0, 20).trim() : w.split(/[\s:,–+/]+/)[0].slice(0, 14)) + (m > 0 && m <= 1440 ? ' ' + Math.round(m) + '′' : ''); }
+    if (!titel) titel = kurz; if (!kurz) { const m = isObj(x.soll) && +x.soll.min; const w = titel.replace(/^(gym|krafttraining)\s+(?=\S)/i, ''); kurz = (/^long\s?run/i.test(w) ? 'Long Run' : /^\d/.test(w) ? w.replace(/[+/:,–].*$/, '').slice(0, 20).trim() : w.split(/[\s:,–+/]+/)[0].slice(0, 14)) + (m > 0 && m <= 1440 ? ' ' + Math.round(m) + '′' : ''); }
     const lies = ausText({ t: titel, z: kurz, d: '' })[0], e = { art: ARTEN.includes(x.art) ? x.art : lies.art }, soll = {};
     if (e.art === 'lauf') e.typ = TYPOK.includes(x.typ) ? x.typ : lies.typ || 'Locker';
     if (titel) e.titel = titel; if (kurz) e.kurz = kurz; if (details) e.details = details;

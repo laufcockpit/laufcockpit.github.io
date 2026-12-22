@@ -8,7 +8,7 @@ import { $, $$, breit, h, icon, motion, topbar, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { legeAuf } from './einheit.js';
 import { R_, render } from './rahmen.js';
-import { openTag, openWoche } from './tag.js';
+import { frisch, openTag, openWoche } from './tag.js';
 
 const ANSICHT_KEY = 'laufcockpit.kalender', ANSICHTEN = [['woche', 'Woche'], ['sechs', '6 Wochen'], ['monat', 'Monat']];
 let ansicht = 'sechs'; try { const a = localStorage.getItem(ANSICHT_KEY); if (ANSICHTEN.some(([k]) => k === a)) ansicht = a; } catch (e) {}
@@ -30,6 +30,12 @@ function rolle(n) { R_.kal.anker = addDays(anker(), 7 * n); R_.kal.mehr = 0; ric
 export function zuHeute() { const war = anker(), c = monday(todayIso()); R_.kal.anker = null; R_.kal.mehr = 0; richtung = war === c ? null : war < c ? 'vor' : 'zurueck'; render(); }
 function setzeAnsicht(a) { ansicht = a; try { localStorage.setItem(ANSICHT_KEY, a); } catch (e) {} richtung = 'wechsel'; render(); }
 
+// Tastaturkürzel im Kalender (js/ui/darstellung.js). Ergebnis: Taste verbraucht?
+export function kalenderTaste(k) {
+  if (R_.view !== 'kalender') return false;
+  const tu = { j: () => blaettern(-1), k: () => blaettern(1), t: zuHeute, w: () => setzeAnsicht('woche'), s: () => setzeAnsicht('sechs'), m: () => setzeAnsicht('monat') }[k];
+  if (!tu) return false; tu(); return true;
+}
 export function renderKalender(R) {
   const K = { t: todayIso(), L: laeufeNachTag(R), T: ueblich(R) };
   const form = breit() ? 'raster' : 'liste', gedreht = R_.kal.form !== form; R_.kal.form = form;
@@ -46,7 +52,7 @@ const STAT = { entfallen: 'entfiel', offen: 'offen' };
 export function zeile(z, o = {}) {
   const name = zeilenName(z), zahl = zeilenZahl(z), plus = z.status === 'ungeplant' && o.plan;
   if (z.status === 'frei') return h('span', { class: 'frei', text: 'Frei' });
-  return h('div', { class: 'ez ez-' + z.status + (z.u && z.u.art !== 'lauf' ? ' ez-neben' : ''), 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null, title: name },
+  return h('div', { class: 'ez ez-' + z.status + (z.u && z.u.art !== 'lauf' ? ' ez-neben' : '') + (z.u && frisch.id === z.u.id ? ' frisch' : ''), 'data-id': z.u ? z.u.id : null, 'data-lauf': z.r ? z.r.id : null, title: name },
     zeichen(zeilenTyp(z)), h('span', { class: 'en' }, plus ? h('span', { class: 'plus', text: '+ ' }) : null, h('span', { class: 'et', text: name })),
     STAT[z.status] ? h('span', { class: 'es', text: STAT[z.status] }) : zahl ? h('span', { class: 'ek' }, zahl, o.km && z.r && z.r.km ? h('small', { text: ' km' }) : null) : z.status === 'erledigt' ? icon('haken', 'eh') : null);
 }
@@ -66,7 +72,7 @@ function raster(K) {
   const fokus = R_.kal.tag && R_.kal.tag >= W[0] && R_.kal.tag <= addDays(W[W.length - 1], 6) ? R_.kal.tag : W.includes(cur) ? K.t : W[0];
   const g = h('div', { class: 'kg' + (richtung ? ' g-' + richtung : ''), role: 'grid', 'aria-label': 'Kalender, ' + sub });
   g.append(h('div', { class: 'kw kopf', role: 'row' }, TAGN.map((n) => h('span', { role: 'columnheader', text: n })), h('span', { role: 'columnheader', text: 'Woche' })));
-  W.forEach((w) => { const B = wochenBild(w, K.L, K.T, K.t); g.append(h('div', { class: 'kw' + (B.aktuell ? ' jetzt' : ''), role: 'row', 'data-woche': w }, B.tage.map((T) => zelle(T, B, K, fokus, ansicht === 'monat' && T.D.slice(0, 7) !== ym, W[0])), wochenSpalte(B))); });
+  W.forEach((w) => { const B = wochenBild(w, K.L, K.T, K.t); g.append(h('div', { class: 'kw' + (B.aktuell ? ' jetzt' : ''), role: 'row', 'data-woche': w }, B.tage.map((T) => zelle(T, B, K, fokus, ansicht === 'monat' && T.D.slice(0, 7) !== ym, w === W[0] || w === mo ? w : null)), wochenSpalte(B))); });
   g.addEventListener('click', (e) => { if (gezogen) return; const c = e.target.closest('.kt'); if (c) statt(() => zeige(c.dataset.tag, klickZiel(e))); });
   g.addEventListener('keydown', tasten);
   root.append(g, h('div', { class: 'kfuss' }, legende(), h('div', { class: 'kakt' }, h('button', { class: 'link', type: 'button', onclick: () => openBericht(W.includes(cur) ? cur : mo) }, icon('copy'), 'Woche an Claude'), h('button', { class: 'link', type: 'button', onclick: () => openImport('') }, icon('paste'), 'Von Claude einfügen'))));

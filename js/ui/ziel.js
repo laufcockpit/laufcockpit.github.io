@@ -17,6 +17,7 @@ function rennplanPanel(g) {
   const info = S.map((x) => { const pts = H ? segPts(H, x.von, x.bis) : null; let up = 0, dn = 0; if (pts) for (let k = 1; k < pts.length; k++) { const d = pts[k][1] - pts[k - 1][1]; if (d > 0) up += d; else dn -= d; } return { up, dn, net: pts ? pts[pts.length - 1][1] - pts[0][1] : 0 }; });
   const hm = (i) => { if (!H) return ''; const x = S[i], q = info[i]; return x.art === 'ab' ? signM(-q.dn) : x.art === 'flach' ? '+' + Math.round(q.up) + '/\u2212' + Math.round(q.dn) + ' m' : signM(q.up); };
   const sec = h('section', { class: 'panel' }, h('div', { class: 'panel-h' }, h('h2', { text: 'Rennplan' }), h('span', { class: 'aside', text: 'Summe ' + dur(c) })));
+  if (Math.abs(c - g.zielzeit_s) > 60) sec.append(h('p', { class: 'hint', style: 'margin-bottom:10px', text: 'Dieser Rennplan ist für ' + dur(c) + ' gerechnet, dein Ziel steht auf ' + dur(g.zielzeit_s) + '.' }));
   if (g.renn_notiz) sec.append(h('p', { class: 'hint', style: 'margin-bottom:14px', text: g.renn_notiz }));
   const host = h('div', { class: 'chart rpchart' }), ro = h('p', { class: 'readout', 'aria-live': 'polite' });
   if (H) sec.append(host, ro);
@@ -133,10 +134,10 @@ function chartPrognose(host, ro, R, g) {
   const stp = hi - lo > 2400 ? 600 : hi - lo > 720 ? 300 : 120;
   lo = Math.floor(lo / stp) * stp; hi = Math.ceil(hi / stp) * stp;
   const y = (v) => m.t + (hi - v) / (hi - lo) * (hgt - m.t - m.b);
-  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Verlauf der Zeitschätzung bis zum Wettkampf' });
+  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'group', 'aria-label': 'Verlauf der Zeitschätzung bis zum Wettkampf' });
   for (let v = lo; v <= hi; v += stp) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: dur(v).replace(/:00$/, '') }));
   for (let d = P[0].d.slice(0, 7) + '-01'; +parse(d) <= tB; d = iso(new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7), 1)))) if (+parse(d) >= tA) svg.append(s('text', { x: x(d), y: hgt - 6, 'text-anchor': 'middle', text: MON[parse(d).getUTCMonth()] }));
-  svg.append(s('line', { x1: m.l, x2: w - m.r, y1: y(g.zielzeit_s), y2: y(g.zielzeit_s), stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+  svg.append(s('line', { x1: m.l, x2: x(g.datum), y1: y(g.zielzeit_s), y2: y(g.zielzeit_s), stroke: 'var(--ink)', 'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
   svg.append(s('circle', { cx: x(g.datum), cy: y(g.zielzeit_s), r: 6, fill: 'var(--ink)' }), s('text', { x: x(g.datum) + 10, y: y(g.zielzeit_s) + 4, style: 'fill:var(--ink);font-weight:700', text: 'Ziel' }));
   if (P.length > 1) svg.append(s('path', { d: P.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.hi).toFixed(1)).join(' ') + ' ' + P.slice().reverse().map((p) => 'L' + x(p.d).toFixed(1) + ' ' + y(p.lo).toFixed(1)).join(' ') + 'Z', fill: 'var(--bahn-soft)' }));
   if (P.length > 1) { const pa = s('path', { d: P.map((p, i) => (i ? 'L' : 'M') + x(p.d).toFixed(1) + ' ' + y(p.t).toFixed(1)).join(' '), fill: 'none', stroke: 'var(--bahn)', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }); svg.append(pa); drawLine(pa); }
@@ -170,7 +171,7 @@ function chartPfad(host, txt, ro, R, g, wl) {
   const top = Math.ceil(Math.max(peak, ...all.map((p) => p.km)) * 1.1 / 10) * 10;
   const y = (v) => hgt - m.b - v / top * (hgt - m.t - m.b);
   const x = (i) => m.l + step * i + (step - bw) / 2;
-  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Bisheriger Wochenumfang und möglicher Aufbaupfad bis zum Wettkampf' });
+  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'group', 'aria-label': 'Bisheriger Wochenumfang und möglicher Aufbaupfad bis zum Wettkampf' });
   for (let v = 0; v <= top; v += top > 50 ? 20 : 10) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: v }));
   svg.append(s('rect', { x: m.l, width: w - m.l - m.r, y: y(peak), height: y(von) - y(peak), fill: 'var(--sunk)' }));
   all.forEach((p, i) => svg.append(s('rect', { x: x(i), y: y(p.km), width: bw, height: Math.max(0, y(0) - y(p.km)), rx: Math.min(4, bw / 2.5), fill: p.plan ? 'var(--surface)' : 'var(--ink-2)', stroke: p.plan ? 'var(--rand)' : null, 'stroke-width': p.plan ? 1.3 : null, 'stroke-dasharray': p.plan && !p.fest ? '3 2' : null })));

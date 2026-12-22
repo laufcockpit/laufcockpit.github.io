@@ -13,8 +13,8 @@ import { openDetail, openWoche } from './tag.js';
 export function renderAnalyse(alle) {
   const root = h('div', { class: 'screen' });
   const t = todayIso(), R = alle.filter((x) => x.datum <= t);   // Einträge mit künftigem Datum (nur aus alten Versionen möglich) zählen erst, wenn es so weit ist
-  const W = weeks(R, addDays(monday(t), -7 * 4), t), full = W.slice(0, 4), avg4 = full.reduce((a, w) => a + w.km, 0) / 4;
-  root.append(topbar('analyse', 'Analyse', R.length ? 'Ø ' + de(avg4, 1) + ' km pro Woche' : 'Noch keine Läufe', laufBtn(), dataBtn()));
+  const W = weeks(R, addDays(monday(t), -7 * 4), t), full = R.length ? W.slice(0, 4).filter((w) => w.woche >= monday(R[0].datum)) : [], avg4 = full.reduce((a, w) => a + w.km, 0) / (full.length || 1);
+  root.append(topbar('analyse', 'Analyse', R.length ? (full.length ? 'Ø ' + de(avg4, 1) + ' km pro Woche' : null) : 'Noch keine Läufe', laufBtn(), dataBtn()));
   const tabs = [['umfang', 'Umfang'], ['puls', 'Puls'], ['quali', 'Qualität'], ['long', breit() ? 'Long Runs' : 'Long'], ['strecken', 'Strecken'], ['laeufe', 'Läufe']];
   root.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, tabs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(R_.train === k), onclick: () => { R_.train = k; render(); } }, n))));
   const body = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
@@ -51,7 +51,7 @@ export function renderAnalyse(alle) {
         const d = parse(r.datum);
         return h('li', null, h('button', { class: 'row', type: 'button', onclick: () => openDetail(r.id) },
           h('span', { class: 'when' }, h('b', { text: d.getUTCDate() }), h('span', { text: MON[d.getUTCMonth()] })),
-          h('span', { class: 'what' }, h('b', null, h('span', { text: r.kern || '–' })), h('small', { text: [r.ort === 'Band' ? 'Band' : 'draußen', r.hf_max ? 'Puls bis ' + r.hf_max : null, r.rpe ? 'RPE ' + r.rpe : null].filter(Boolean).join(', ') })),
+          h('span', { class: 'what' }, h('b', null, zeichen(r.typ), h('span', { text: r.kern || '–' })), h('small', { text: [r.ort === 'Band' ? 'Band' : 'draußen', r.hf_max ? 'Puls bis ' + r.hf_max : null, r.rpe ? 'RPE ' + r.rpe : null].filter(Boolean).join(', ') })),
           h('span', { class: 'amt' }, r.kern_pace_s ? pace(r.kern_pace_s) : '–', h('small', { text: '/km' }))));
       })));
     }
@@ -68,7 +68,7 @@ export function renderAnalyse(alle) {
       const d = parse(r.datum);
       return h('li', null, h('button', { class: 'row', type: 'button', onclick: () => openDetail(r.id) },
         h('span', { class: 'when' }, h('b', { text: d.getUTCDate() }), h('span', { text: MON[d.getUTCMonth()] })),
-        h('span', { class: 'what' }, h('b', null, h('span', { text: durShort(r.dauer_s) + ', ' + de(r.km, 1) + ' km' }), r.energie ? tag(r.energie, ETAG[r.energie]) : null), h('small', { text: [r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? r.hf + ' bpm' : null, r.hm ? r.hm + ' Hm' : null].filter(Boolean).join(', ') })),
+        h('span', { class: 'what' }, h('b', null, zeichen(r.typ), h('span', { text: durShort(r.dauer_s) + ', ' + de(r.km, 1) + ' km' }), r.energie ? tag(r.energie, ETAG[r.energie]) : null), h('small', { text: [r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? r.hf + ' bpm' : null, r.hm ? r.hm + ' Hm' : null].filter(Boolean).join(', ') })),
         h('span', { class: 'amt' }, r.hm != null ? String(r.hm) : '–', h('small', { text: 'Hm' }))));
     })));
   }
@@ -84,7 +84,7 @@ export function renderAnalyse(alle) {
       const d = parse(r.datum), hk = r.hf && r.pace_s ? Math.round(r.hf * r.pace_s / 60) : null;
       return h('li', null, h('button', { class: 'row', type: 'button', onclick: () => openDetail(r.id) },
         h('span', { class: 'when' }, h('b', { text: d.getUTCDate() }), h('span', { text: MON[d.getUTCMonth()] })),
-        h('span', { class: 'what' }, h('b', null, h('span', { text: (r.pace_s ? pace(r.pace_s) + ' /km' : '–') + (r.hf ? ' bei ' + r.hf + ' bpm' : '') }), hk && Math.round(best) === hk && SR.length > 1 ? tag('bester', 'ok') : null), h('small', { text: [TYPN[r.typ], r.km ? de(r.km, 2) + ' km' : null, r.notiz].filter(Boolean).join(', ') })),
+        h('span', { class: 'what' }, h('b', null, zeichen(r.typ), h('span', { text: (r.pace_s ? pace(r.pace_s) + ' /km' : '–') + (r.hf ? ' bei ' + r.hf + ' bpm' : '') }), hk && Math.round(best) === hk && SR.length > 1 ? tag('bester', 'ok') : null), h('small', { text: [TYPN[r.typ], r.km ? de(r.km, 2) + ' km' : null, r.notiz].filter(Boolean).join(', ') })),
         h('span', { class: 'amt' }, hk ? String(hk) : '–', h('small', { text: 'Schl./km' }))));
     })));
   }
@@ -118,10 +118,11 @@ function planIst(root, soll, t) {
 const SPALTEN = [['datum', 'Datum', (r) => r.datum], ['typ', 'Art', (r) => runTitle(r)], ['was', 'Einheit, Strecke', (r) => r.kern || r.strecke || ''], ['km', 'km', (r) => r.km, 1], ['dauer_s', 'Dauer', (r) => r.dauer_s, 1], ['pace_s', 'Tempo', (r) => r.pace_s, 1], ['hf', 'Ø Puls', (r) => r.hf, 1], ['hm', 'Hm', (r) => r.hm, 1], ['rpe', 'RPE', (r) => r.rpe, 1]];
 function laeufeListe(root, R) {
   const S = R_.lauf; S.sort = S.sort || 'datum'; if (S.ab == null) S.ab = true;
-  const suche = h('input', { type: 'search', id: 'l-suche', placeholder: 'Suchen: Notiz, Strecke, Format', 'aria-label': 'Läufe durchsuchen', value: S.q || '', oninput: (e) => { S.q = e.target.value; male(); } });
+  const suche = h('input', { type: 'search', id: 'l-suche', placeholder: 'Läufe suchen', 'aria-label': 'Läufe durchsuchen, auch Notiz, Strecke und Format', value: S.q || '', oninput: (e) => { S.q = e.target.value; clearTimeout(laeufeListe.t); laeufeListe.t = setTimeout(male, 120); } });
   const monate = [...new Set(R.map((r) => r.datum.slice(0, 7)))].reverse();
-  const sprung = h('select', { id: 'l-monat', 'aria-label': 'Zu einem Monat springen', onchange: (e) => { const z = $('[data-monat="' + e.target.value + '"]', root); if (z) z.scrollIntoView({ block: 'start', behavior: motion() ? 'smooth' : 'auto' }); } }, h('option', { value: '', text: 'Zum Monat …' }), monate.map((m) => h('option', { value: m, text: MONL[+m.slice(5) - 1] + ' ' + m.slice(0, 4) })));
+  const sprung = h('select', { id: 'l-monat', 'aria-label': 'Zu einem Monat springen', onchange: (e) => { const wo = '[data-monat="' + e.target.value + '"]'; while (e.target.value && !$(wo, root) && weiter()) { /* bis zum Monat nachladen */ } const z = $(wo, root); if (z) z.scrollIntoView({ block: 'start', behavior: motion() ? 'smooth' : 'auto' }); } }, h('option', { value: '', text: 'Zum Monat …' }), monate.map((m) => h('option', { value: m, text: MONL[+m.slice(5) - 1] + ' ' + m.slice(0, 4) })));
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' }, ['Alle', 'Locker', 'Long', 'Qualität', 'Wettkampf'].map((f) => h('button', { type: 'button', 'aria-pressed': String((S.filter || 'Alle') === f), onclick: () => { S.filter = f; render(); } }, f === 'Alle' ? 'Alle' : TYPN[f])));
+  let weiter = () => false;   // hängt die nächsten Zeilen an; false, wenn alles da ist
   const ziel = h('div', { class: 'lliste' }), zahl = h('p', { class: 'hint', role: 'status' });
   root.append(h('div', { class: 'lkopf' }, h('div', { class: 'f' }, suche), h('div', { class: 'f' }, sprung), chips), zahl, ziel);
   const male = () => {
@@ -130,17 +131,23 @@ function laeufeListe(root, R) {
     F.sort((a, b) => { const x = sp[2](a), y = sp[2](b); if (x == null || x === '') return y == null || y === '' ? 0 : 1; if (y == null || y === '') return -1; return (x < y ? -1 : x > y ? 1 : a.datum < b.datum ? -1 : 1) * (S.ab ? -1 : 1); });
     zahl.textContent = F.length ? F.length + (F.length === 1 ? ' Lauf, ' : ' Läufe, ') + de(F.reduce((a, r) => a + (r.km || 0), 0), 0) + ' km' : 'Keine Läufe in dieser Auswahl.';
     sprung.disabled = S.sort !== 'datum'; ziel.replaceChildren(...(F.length ? (breit() ? [tabelle(F)] : liste(F)) : []));
+    // Lange Listen in Stücken: sofort die ersten Zeilen, der Rest beim Scrollen
+    if (weiter() && 'IntersectionObserver' in window) { const ende = h('div', { style: 'height:1px' }); ziel.append(ende); if (laeufeListe.io) laeufeListe.io.disconnect(); laeufeListe.io = new IntersectionObserver((E) => { if (E.some((x) => x.isIntersecting) && !weiter()) laeufeListe.io.disconnect(); else if (E.some((x) => x.isIntersecting)) { laeufeListe.io.unobserve(ende); laeufeListe.io.observe(ende); } }, { rootMargin: '600px' }); laeufeListe.io.observe(ende); }
+    else while (weiter()) { /* ohne Beobachter alles auf einmal */ }
   };
   const sortiere = (k) => { if (S.sort === k) S.ab = !S.ab; else { S.sort = k; S.ab = !['typ', 'was', 'pace_s'].includes(k); } male(); const b = $('[data-sort="' + k + '"]', ziel); if (b) b.focus(); };
-  const tabelle = (F) => { let m = null; return h('div', { class: 'panel tabw' }, h('table', { class: 'tab ltab' }, h('thead', null, h('tr', null, SPALTEN.map(([k, n, , z]) => h('th', { scope: 'col', class: z ? 'z' : null, 'aria-sort': S.sort === k ? (S.ab ? 'descending' : 'ascending') : null }, h('button', { type: 'button', 'data-sort': k, onclick: () => sortiere(k) }, n, S.sort === k ? h('span', { class: 'pf', 'aria-hidden': 'true', text: S.ab ? ' ↓' : ' ↑' }) : null))))),
-    h('tbody', null, F.map((r) => { const mk = r.datum.slice(0, 7), neu = S.sort === 'datum' && mk !== m; m = mk;
-      return h('tr', { 'data-monat': neu ? mk : null, class: neu ? 'neu' : null, onclick: () => statt(() => openDetail(r.id)) }, h('th', { scope: 'row' }, h('button', { type: 'button', class: 'ld' }, dShort(r.datum) + (r.datum.slice(0, 4) !== todayIso().slice(0, 4) ? ' ' + r.datum.slice(0, 4) : ''))), h('td', null, h('span', { class: 'lt' }, zeichen(r.typ), runTitle(r))), h('td', { class: 'lw', text: [r.kern, r.strecke].filter(Boolean).join(', ') || r.notiz || '' }), h('td', { class: 'z', text: r.km != null ? de(r.km, 2) : '–' }), h('td', { class: 'z', text: r.dauer_s ? dur(r.dauer_s) : '–' }), h('td', { class: 'z', text: r.pace_s ? pace(r.pace_s) : '–' }), h('td', { class: 'z', text: r.hf || '–' }), h('td', { class: 'z', text: r.hm != null ? r.hm : '–' }), h('td', { class: 'z', text: r.rpe || '–' })); })))); };
+  const stuecke = (F, bau, n = 80) => { let i = 0; return () => { F.slice(i, i + n).forEach(bau); i += n; return i < F.length; }; };
+  const tabelle = (F) => { let m = null; const tb = h('tbody'), box = h('div', { class: 'panel tabw' }, h('table', { class: 'tab ltab' }, h('thead', null, h('tr', null, SPALTEN.map(([k, n, , z]) => h('th', { scope: 'col', class: z ? 'z' : null, 'aria-sort': S.sort === k ? (S.ab ? 'descending' : 'ascending') : null }, h('button', { type: 'button', 'data-sort': k, onclick: () => sortiere(k) }, n, S.sort === k ? h('span', { class: 'pf', 'aria-hidden': 'true', text: S.ab ? ' ↓' : ' ↑' }) : null))))),
+    tb));
+    weiter = stuecke(F, (r) => { const mk = r.datum.slice(0, 7), neu = S.sort === 'datum' && mk !== m; m = mk;
+      tb.append(h('tr', { 'data-monat': neu ? mk : null, class: neu ? 'neu' : null, onclick: () => statt(() => openDetail(r.id)) }, h('th', { scope: 'row' }, h('button', { type: 'button', class: 'ld' }, dShort(r.datum) + (r.datum.slice(0, 4) !== todayIso().slice(0, 4) ? ' ' + r.datum.slice(0, 4) : ''))), h('td', null, h('span', { class: 'lt' }, zeichen(r.typ), runTitle(r))), h('td', { class: 'lw', text: [r.kern, r.strecke].filter(Boolean).join(', ') || r.notiz || '' }), h('td', { class: 'z', text: r.km != null ? de(r.km, 2) : '–' }), h('td', { class: 'z', text: r.dauer_s ? dur(r.dauer_s) : '–' }), h('td', { class: 'z', text: r.pace_s ? pace(r.pace_s) : '–' }), h('td', { class: 'z', text: r.hf || '–' }), h('td', { class: 'z', text: r.hm != null ? r.hm : '–' }), h('td', { class: 'z', text: r.rpe || '–' }))); }); return box; };
   const liste = (F) => {
     const wahl = h('div', { class: 'f' }, h('select', { id: 'l-sort', 'aria-label': 'Sortieren', onchange: (e) => { const [k, d] = e.target.value.split(':'); S.sort = k; S.ab = d === 'ab'; male(); } }, [['datum:ab', 'Neueste zuerst'], ['datum:auf', 'Älteste zuerst'], ['km:ab', 'Längste zuerst'], ['pace_s:auf', 'Schnellste zuerst'], ['hf:auf', 'Niedrigster Puls zuerst']].map(([v, n]) => h('option', { value: v, selected: v === S.sort + ':' + (S.ab ? 'ab' : 'auf'), text: n }))));
-    if (S.sort !== 'datum') return [wahl, h('ul', { class: 'list' }, F.map((r) => runRow(r)))];
-    const out = [wahl]; let m = null, ul = null;
-    F.forEach((r) => { const mk = r.datum.slice(0, 7); if (mk !== m) { m = mk; const M = F.filter((x) => x.datum.slice(0, 7) === mk); out.push(h('p', { class: 'month', 'data-monat': mk, text: MONL[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ': ' + de(M.reduce((a, x) => a + (x.km || 0), 0), 0) + ' km in ' + wordRuns(M.length) })); ul = h('ul', { class: 'list' }); out.push(ul); } ul.append(runRow(r)); });
-    return out;
+    const host = h('div', { class: 'lliste' });
+    if (S.sort !== 'datum') { const ul = h('ul', { class: 'list' }); host.append(ul); weiter = stuecke(F, (r) => ul.append(runRow(r))); return [wahl, host]; }
+    let m = null, ul = null;
+    weiter = stuecke(F, (r) => { const mk = r.datum.slice(0, 7); if (mk !== m) { m = mk; const M = F.filter((x) => x.datum.slice(0, 7) === mk); host.append(h('p', { class: 'month', 'data-monat': mk, text: MONL[+mk.slice(5) - 1] + ' ' + mk.slice(0, 4) + ': ' + de(M.reduce((a, x) => a + (x.km || 0), 0), 0) + ' km in ' + wordRuns(M.length) })); ul = h('ul', { class: 'list' }); host.append(ul); } ul.append(runRow(r)); });
+    return [wahl, host];
   };
   male();
 }
@@ -157,7 +164,7 @@ function chartWeeks(host, ro, R, n, soll) {
   const niceMax = Math.ceil(max / 10) * 10;
   const y = (v) => hgt - m.b - (v / niceMax) * (hgt - m.t - m.b);
   const x = (i) => m.l + step * i + (step - bw) / 2;
-  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Kilometer pro Woche, gestapelt nach Art des Laufs' });
+  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'group', 'aria-label': 'Kilometer pro Woche, gestapelt nach Art des Laufs' });
   for (let v = 0; v <= niceMax; v += niceMax > 40 ? 20 : 10) { svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: v })); }
   const rx = Math.min(7, bw / 3.2);
   const defs = s('defs'); svg.append(defs);
@@ -203,7 +210,7 @@ function chartLongs(host, ro, L) {
   const y = (v) => hgt - m.b - (v / top) * (hgt - m.t - m.b);
   const x = (i) => m.l + step * i + (step - bw) / 2;
   const col = { gut: 'var(--ok-fill)', normal: 'var(--neutral)', schwer: 'var(--warn-fill)', kraftlos: 'var(--bad-fill)' };
-  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'img', 'aria-label': 'Dauer der Long Runs in Minuten, eingefärbt nach Energiegefühl' });
+  const svg = s('svg', { viewBox: '0 0 ' + w + ' ' + hgt, role: 'group', 'aria-label': 'Dauer der Long Runs in Minuten, eingefärbt nach Energiegefühl' });
   for (let v = 0; v <= top; v += 30) svg.append(s('line', { class: 'gl', x1: m.l, x2: w - m.r, y1: y(v), y2: y(v) }), s('text', { x: m.l - 6, y: y(v) + 4, 'text-anchor': 'end', text: v }));
   D.forEach((r, i) => {
     const mi = (r.dauer_s || 0) / 60;

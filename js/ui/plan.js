@@ -1,6 +1,6 @@
 /* Wochenplan bearbeiten. */
 import { addDays, DAY, dShort, isoWeek, MON, monday, parse, TAGE, todayIso, WTAG } from '../datum.js';
-import { dayEq, setzeTag, textAm, wochenplan } from '../modell.js';
+import { ausText, dayEq, setzeTag, textAm, wochenplan } from '../modell.js';
 import { save } from '../store.js';
 import { ask, basis, closeSheet, isDirty, openSheet, setBasis, statt, wahlEl } from './bogen.js';
 import { $, $$, h, toast } from './dom.js';
@@ -38,6 +38,8 @@ function savePlan() {
     const ids = ['p-' + k, 'pk-' + k, 'pd-' + k];
     if (ids.every((id) => $('#' + id).value === war[id])) return;
     const mein = { t: $('#p-' + k).value.trim(), z: $('#pk-' + k).value.trim(), d: $('#pd-' + k).value.trim() }, da = textAm(addDays(planWeek, i));
+    // Aus „Frei“ wird eine Einheit, der Bahn-Text blieb stehen: neu bilden, sonst zeigte der Kalender weiter „Frei“
+    const art = (v) => (ausText(v)[0] || {}).art; if (mein.z && $('#pk-' + k).value === war['pk-' + k] && mein.t !== war['p-' + k] && ['ruhe', 'notiz'].includes(art({ t: '', z: mein.z })) && ['lauf', 'gym', 'sonst'].includes(art({ t: mein.t }))) mein.z = '';
     if (dayEq(mein, da)) return;
     if (!dayEq(da, planStand[k])) {
       // Die Wahl gilt nur für den gezeigten Stand und, bei „Die andere“, nur solange hier nichts Neues getippt wurde

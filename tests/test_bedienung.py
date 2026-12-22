@@ -1,0 +1,52 @@
+"""Bedienung ab Version 19: Dunkelmodus, Kontrast in beiden Darstellungen, Tastaturkürzel, Bewegung. Nur erfundene Daten.
+Aufruf im Repo: python3 tests/test_bedienung.py"""
+import sys
+from test_modell import *
+T.clear()
+L = {f'l{i}': {'datum': str(dt.date(2031, 3, 4) - dt.timedelta(days=2 * i)), 'typ': ['Locker', 'Qualität', 'Long', 'Locker'][i % 4], 'km': 7 + i % 3, 'dauer_s': 2900 + 40 * i, 'hf': 148 + i % 4, 'hm': 40 * (i % 5), 'rpe': 3, 'ferse': i % 4, 'energie': ['gut', 'normal', 'schwer', 'kraftlos'][i % 4], 'schlaf': 'schlecht', 'magen': 'Probleme', 'strecke': 'Runde', 'notiz': 'Beispiel', 'beschwerden': [{'ort': 'Wade', 'wert': 1 + i % 3}] if i % 5 == 0 else [], **({'intensitaet': 'Schwelle', 'kern': '3×8 min', 'kern_pace_s': 300} if i % 4 == 1 else {})} for i in range(30)}
+VOLL = leer(laeufe=L, plan={MO: WO, '2031-02-24': WO, '2031-03-10': WO}, ziele={'z': {'name': 'T', 'datum': '2031-06-01', 'distanz_km': 21.0975, 'zielzeit_s': 5700, 'rennplan': [{'name': 'A', 'von': 0, 'bis': 10, 'pace_s': 270, 'art': 'auf', 'hinweis': 'ruhig'}, {'name': 'B', 'von': 10, 'bis': 21.1, 'pace_s': 270, 'art': 'ab', 'hinweis': ''}], 'hoehe': [[0, 100], [10, 200], [21.1, 100]]}}, einst={'ernaehrung': {'groesse_cm': 180, 'gewicht_kg': 75, 'alter': 40, 'alltag': 1.35}})
+KONTRAST = r"""()=>{const F=c=>{const m=c.match(/[\d.]+/g).map(Number);return c.startsWith('color(')?[m[0]*255,m[1]*255,m[2]*255,m[3]??1]:[m[0],m[1],m[2],m[3]??1]},
+  mix=(o,u)=>[0,1,2].map(i=>o[i]*o[3]+u[i]*(1-o[3])).concat(1),lum=c=>{const l=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*l[0]+.7152*l[1]+.0722*l[2]},
+  grund=e=>{const S=[];for(let x=e;x;x=x.parentElement){const b=F(getComputedStyle(x).backgroundColor);if(b[3]){S.push(b);if(b[3]===1)break}}let g=[255,255,255,1];S.reverse().forEach(b=>{g=mix(b,g)});return g},out=[];
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode,e=n.parentElement;if(!n.data.trim()||n.data==='!'||!e.getClientRects().length||e.closest('[disabled],option,script,style'))continue;const s=getComputedStyle(e);if(s.visibility==='hidden')continue;let op=1;for(let x=e;x;x=x.parentElement)op*=+getComputedStyle(x).opacity;if(op<.99)continue;
+    const svg=e.closest('svg'),g=grund(svg?svg.parentElement:e),c=mix(F(svg?s.fill:s.color),g),a=lum(c),b=lum(g),k=(Math.max(a,b)+.05)/(Math.min(a,b)+.05),px=parseFloat(s.fontSize),gross=px>=24||(px>=18.66&&+s.fontWeight>=700);
+    if(k<(gross?3:4.5))out.push([Math.round(k*100)/100,n.data.trim().slice(0,30),e.className&&e.className.baseVal!==undefined?'svg':e.className]);if(px<12.4&&!e.closest('.vh'))out.push(['klein',px,n.data.trim().slice(0,30)])}return out}"""
+
+def dunkel(a, v='dunkel'): a.zu(); a.p.click('#nav-daten') if a.p.locator('#nav-daten:visible').count() else a.p.click('.view.on .datenbtn'); a.ruhe(); a.p.click(f'[data-chips=darstellung] [data-v={v}]'); a.p.click('#s-data [data-close]'); a.ruhe()
+@test
+def darstellung_gilt_je_geraet(br):
+    a = App(br, VOLL, color_scheme='dark'); p = a.p; hat = lambda: p.evaluate("[document.documentElement.dataset.theme||'hell',document.querySelector('meta[name=theme-color]').content]"); gl(hat(), ['hell', '#F4EEEA'])   # bleibt hell, bis der Nutzer wählt
+    dunkel(a, 'auto'); gl(hat(), ['dunkel', '#1B1320']); p.emulate_media(color_scheme='light'); gl(hat()[0], 'hell'); dunkel(a); gl(hat()[0], 'dunkel'); a.neu(); gl(hat(), ['dunkel', '#1B1320']); gl(a.st()['einst'], VOLL['einst']); assert 'darstellung' not in a.backup(); dunkel(a, 'hell'); gl(hat()[0], 'hell'); fertig(a)
+@test
+def kontrast_und_schriftgroesse(br):
+    for v in ('hell', 'dunkel'):
+        for w in (412, 1440):
+            a = App(br, VOLL, reduced_motion='reduce'); p = a.p; p.set_viewport_size({'width': w, 'height': 900}); a.ruhe(); p.click('text=Ausblenden'); dunkel(a, v); S = []
+            def sieh(wo): S.extend([wo] + x for x in p.evaluate(KONTRAST))
+            for b in ('heute', 'kalender', 'koerper', 'ziel', 'analyse'): p.click(f'[data-go={b}]'); a.ruhe(); [d.evaluate('e=>e.open=true') for d in p.locator('.view.on details').all()]; sieh(b)
+            for t in ('Puls', 'Qualität', 'Long', 'Strecken', 'Läufe'): p.click(f'.view.on .seg >> text={t}'); sieh(t)
+            p.click('[data-go=kalender]'); a.ruhe(); D = lambda i: p.click(f'#v-kalender .kt[data-tag="{tag(i)}"], #kl-{tag(i)}', position={'x': 20, 'y': 8})
+            for i in (0, 1, 3): D(i); a.ruhe(); sieh('Tag'); a.zu()
+            D(3); a.ruhe(); p.click('#tag-b >> text=Verschieben'); a.ruhe(); p.click('.mvd:not([disabled]) >> nth=2'); sieh('Verschieben'); p.click('#s-move [data-close]'); a.ruhe(); p.click('.view.on .laufneu'); a.ruhe(); p.click('#r-orte summary'); p.click('[data-chips=ferse] [data-v="0"]'); sieh('Lauf'); p.click('#s-run [data-close]'); p.click('text=Verwerfen'); a.ruhe()
+            p.click('.datenbtn:visible'); a.ruhe(); sieh('Daten'); gl(S, [], f'{v} {w}'); fertig(a); a.ctx.close()
+@test
+def tastaturkuerzel(br):
+    a = App(br, VOLL); p = a.p; on = lambda: p.evaluate("document.querySelector('.view.on').id"); t = lambda k: (p.keyboard.press(k), a.ruhe())
+    t('2'); gl(on(), 'v-kalender'); t('m'); assert 'März 2031' in p.inner_text('.view.on .topbar'); t('k'); assert 'April 2031' in p.inner_text('.view.on .topbar'); t('t'); t('w'); gl(p.locator('#v-kalender .kt').count(), 7); t('s'); gl(p.locator('#v-kalender .kt').count(), 42)
+    t('n'); assert p.locator('#s-run[open]').count(); p.fill('#r-notiz', ''); p.focus('#r-notiz'); t('3'); gl((on(), p.input_value('#r-notiz')), ('v-kalender', '3')); p.click('#s-run [data-close]'); p.click('text=Verwerfen'); a.ruhe()
+    t('3'); p.click('.seg >> text=Läufe'); t('/'); gl(p.evaluate('document.activeElement.id'), 'l-suche'); p.keyboard.type('5n'); gl((on(), p.input_value('#l-suche')), ('v-analyse', '5n')); p.evaluate('document.activeElement.blur()'); t('?'); assert p.locator('#s-kuerzel[open]').count(); t('1'); gl(on(), 'v-analyse'); p.keyboard.press('Escape'); a.ruhe(); p.keyboard.press('Control+1'); gl(on(), 'v-analyse'); t('1'); gl(on(), 'v-heute'); gl(p.title(), 'Heute · Lauf-Cockpit'); fertig(a)
+@test
+def nur_mit_tastatur(br):   # Einheit öffnen, verschieben und zurücknehmen ohne Maus
+    a = App(br, leer(plan={MO: WO})); p = a.p; t = lambda *K: [(p.keyboard.press(k), a.ruhe()) for k in K]
+    def zu(text):
+        for _ in range(60):
+            if p.evaluate("(document.activeElement.getAttribute('aria-label')||document.activeElement.textContent).trim()").startswith(text): return
+            p.keyboard.press('Tab')
+        raise AssertionError('nicht erreichbar: ' + text)
+    t('2'); p.focus('.kt[tabindex="0"]'); t('ArrowRight', 'ArrowRight', 'Enter'); assert 'Freitag, 7.' in p.inner_text('#s-tag-t'); zu('Verschieben'); t('Enter'); zu('Mittwoch, 12.'); t('Enter'); gl(p.evaluate("document.activeElement.getAttribute('aria-pressed')"), 'true'); zu('Verschieben'); t('Enter'); gl([u['kurz'] for u in a.ein('2031-03-12')], ['Locker 40′']); a.zu(); zu('Rückgängig'); t('Enter'); gl([u['kurz'] for u in a.ein(tag(4))], ['Locker 40′']); fertig(a)
+@test
+def weniger_bewegung(br):
+    a = App(br, VOLL, reduced_motion='reduce'); p = a.p; p.click('text=Ausblenden')
+    for b in ('kalender', 'analyse', 'koerper', 'ziel', 'heute'): p.click(f'[data-go={b}]'); gl(p.evaluate("document.getAnimations().filter(x=>x.playState==='running'&&!(x instanceof CSSTransition)).length"), 0, b)
+    b = App(br, VOLL); q = b.p; q.click('[data-go=kalender]'); assert q.evaluate("document.getAnimations().some(x=>x.animationName==='balken')"); b.haken(2); gl(b.status(2), [True]); fertig(a, b)
+if __name__ == '__main__': laufe()

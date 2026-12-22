@@ -94,7 +94,7 @@ $$('dialog.sheet').forEach((d) => {
 export function chipsGet(name, root) { const b = $('[data-chips="' + name + '"] [aria-pressed="true"]', root); return b ? b.dataset.v : null; }
 export function chipsSet(name, val, root) { $$('[data-chips="' + name + '"] button', root).forEach((b) => b.setAttribute('aria-pressed', String(val != null && b.dataset.v === String(val)))); }
 $$('[data-chips]').forEach((grp) => {
-  const single = ['art', 'ltyp', 'typ', 'ort', 'dist', 'alltag', 'diaet', 'defizit', 'pause'].includes(grp.dataset.chips);
+  const single = ['darstellung', 'art', 'ltyp', 'typ', 'ort', 'dist', 'alltag', 'diaet', 'defizit', 'pause'].includes(grp.dataset.chips);
   $$('button', grp).forEach((b) => { b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', () => {
     const on = b.getAttribute('aria-pressed') === 'true';
     if (on && single) return;

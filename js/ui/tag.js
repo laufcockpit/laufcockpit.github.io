@@ -31,9 +31,11 @@ export function konfliktBox(day) {
   return h('div', { class: 'konflikt' }, h('p', null, 'Auf einem anderen Gerät steht für diesen Tag: ', h('b', { text: v.t || v.z || (v.d ? 'nur Details' : 'nichts geplant') }), v.d ? h('span', { class: 'kd', text: v.d }) : null),
     v2, h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(true) }, 'Behalten'), h('button', { class: 'btn sec', type: 'button', onclick: () => nimm(false) }, 'Andere nehmen')));
 }
+export const frisch = { id: null };   // gerade abgehakt: Der Haken zeichnet sich einmal
 export function abhaken(u) {
   if (checkDay()) { toast('Ein neuer Tag hat begonnen, die Anzeige ist aktualisiert.'); return; }
-  setzeErledigt(u, !istErledigt(u)); if (save()) neuZeichnen();
+  const an = !istErledigt(u); setzeErledigt(u, an); if (!save()) return;
+  frisch.id = an ? u.id : null; neuZeichnen(); frisch.id = null;
 }
 export const fakt = (k, v) => (v ? h('div', null, h('dt', { text: k }), h('dd', { text: v })) : null);
 export const fakten = (X) => { const Y = X.filter(Boolean); return Y.length ? h('dl', { class: 'fakten' }, Y) : null; };
@@ -80,9 +82,9 @@ export function aktionen(z, D) {
   zwei.append(stift()); aus.append(zwei);
   return aus;
 }
-export function zuletzt(u, D) {
+export function zuletzt(u, D, kopf = 'h4') {
   const Z = zuletztGleich(u, runs(), D); if (!Z.length) return null;
-  return h('div', { class: 'zul' }, h('h4', { text: 'Zuletzt gleiche Einheit' }), h('ul', null, Z.map((r) => h('li', null, h('button', { type: 'button', onclick: () => openDetail(r.id) }, h('span', { text: dShort(r.datum) }), h('b', { text: [r.km ? de(r.km, 1) + ' km' : null, r.kern_pace_s && u.typ === 'Qualität' ? 'Kern ' + pace(r.kern_pace_s) : r.pace_s ? pace(r.pace_s) : null, r.hf ? 'Puls ' + r.hf : null].filter(Boolean).join(', ') }))))));
+  return h('div', { class: 'zul' }, h(kopf, { text: 'Zuletzt gleiche Einheit' }), h('ul', null, Z.map((r) => h('li', null, h('button', { type: 'button', onclick: () => openDetail(r.id) }, h('span', { text: dShort(r.datum) }), h('b', { text: [r.km ? de(r.km, 1) + ' km' : null, r.kern_pace_s && u.typ === 'Qualität' ? 'Kern ' + pace(r.kern_pace_s) : r.pace_s ? pace(r.pace_s) : null, r.hf ? 'Puls ' + r.hf : null].filter(Boolean).join(', ') }))))));
 }
 function einheitTeil(z, D) {
   const u = z.u, r = z.r, t = todayIso(), s = (u && u.soll) || {}, ern = ernTag(D), name = zeilenName(z), titel = u && u.titel && u.titel !== name ? u.titel : '';

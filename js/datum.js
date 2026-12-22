@@ -1,5 +1,5 @@
 /* Grundlagen: Konstanten, Datum, Zahlen lesen und schreiben. Keine Abhängigkeiten. */
-export const APP_VERSION = '18 (22.12.2026)';
+export const APP_VERSION = '19 (22.12.2026)';
 export const DAY = 864e5;
 export const MON = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
 export const MONL = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -22,8 +22,10 @@ export const todayIso = () => { const n = new Date(); return n.getFullYear() + '
 export const monday = (x) => { const d = parse(x); return iso(new Date(+d - ((d.getUTCDay() + 6) % 7) * DAY)); };
 export const addDays = (x, n) => iso(new Date(+parse(x) + n * DAY));
 export const dNum = (x) => { const d = parse(x); return d.getUTCDate() + '.' + (d.getUTCMonth() + 1) + '.'; };
-export const dShort = (x) => { const d = parse(x); return d.getUTCDate() + '. ' + MON[d.getUTCMonth()]; };
-export const dLong = (x) => { const d = parse(x); return WTAG[d.getUTCDay()] + ', ' + d.getUTCDate() + '. ' + MONL[d.getUTCMonth()]; };
+// Liegt ein Tag fast ein Jahr oder weiter weg, gehört das Jahr dazu
+const fern = (d) => (Math.abs(+d - +parse(todayIso())) > 300 * DAY ? ' ' + d.getUTCFullYear() : '');
+export const dShort = (x) => { const d = parse(x); return d.getUTCDate() + '. ' + MON[d.getUTCMonth()] + fern(d); };
+export const dLong = (x) => { const d = parse(x); return WTAG[d.getUTCDay()] + ', ' + d.getUTCDate() + '. ' + MONL[d.getUTCMonth()] + fern(d); };
 export const dFull = (x) => { const d = parse(x); return d.getUTCDate() + '. ' + MONL[d.getUTCMonth()] + ' ' + d.getUTCFullYear(); };
 export const isoWeek = (x) => { const d = parse(x); const t = new Date(+d + (3 - ((d.getUTCDay() + 6) % 7)) * DAY); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 4)); return 1 + Math.round(((+t - +y) / DAY - 3 + ((y.getUTCDay() + 6) % 7)) / 7); };
 export const pace = (sec) => { if (sec == null || !isFinite(sec)) return '–'; sec = Math.round(sec); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
