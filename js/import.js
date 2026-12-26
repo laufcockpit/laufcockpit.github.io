@@ -3,7 +3,7 @@ import { cleanAblauf, flach, summe } from './ablauf.js';
 import { canon } from './abgleich.js';
 import { addDays, DAUER_MAX, de, dShort, isDate, isObj, monday, PACE_MAX, PACE_MIN, TAGE, TAGN, todayIso, TYPN } from './datum.js';
 import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
-import { cleanBeschwerden, cleanErn, cleanHoehe, cleanRennplan } from './rechnen.js';
+import { cleanBeschwerden, cleanErn, cleanHoehe, cleanRennplan, cleanWochenziele } from './rechnen.js';
 import { store, Z } from './store.js';
 
 function b64urlDecode(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const bin = atob(str); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
@@ -45,7 +45,8 @@ export const freeRunId = (datum, belegt) => { let id = datum, n = 2; while (stor
 // Baut aus Code oder Backup die Liste der Änderungen gegen den aktuellen Stand. Grundregel: Geändert wird nur, was darin steht.
 // Stand eines Ziels zum Zeitpunkt der Vorschau (hat sich seitdem etwas geändert?)
 const wochenStand = (mo) => canon(TAGE.map((k, i) => einheitenAm(addDays(mo, i))));
-const standVon = (it) => (it.kind === 'plan' ? wochenStand(it.id) : canon(store[it.g][it.id]));
+const wzStand = () => canon(Object.fromEntries(Object.entries(store.einst).filter(([k]) => /^wz-/.test(k))));
+const standVon = (it) => (it.kind === 'wz' ? wzStand() : it.kind === 'plan' ? wochenStand(it.id) : canon(store[it.g][it.id]));
 // Einheiten aus einem Code: [{ art, typ, titel, kurz, details, soll: { min, km, pace_s, kern }, ablauf }], höchstens sechs je Tag. ablauf: Blöcke für den Laufmodus, siehe ablauf.js
 const ARTEN = ['lauf', 'gym', 'ruhe', 'sonst', 'notiz'], SOLL = { min: [1, 1440], km: [0.1, 300], pace_s: [PACE_MIN, PACE_MAX] };
 export function cleanEinheiten(a, faul) {   // faul: Liste, in die Titel mit unlesbarem Ablauf kommen
@@ -111,6 +112,14 @@ export function buildImport(d, backup) {
   if (backup && isObj(d.einst)) Object.entries(d.einst).forEach(([k, u]) => { if (okId(k) && istEinheit(k, u) && u.q && isDate(u.q.tag)) BST.einst[k] = u; });
   const einst = backup ? (isObj(d.einst) ? { ...d.einst } : {}) : { ...(isObj(d.abhak) ? d.abhak : {}), ...(d.profil != null ? { ernaehrung: d.profil } : {}) };
   Object.keys(BST.einst).forEach((k) => delete einst[k]);
+  // Wochenziele: eine Zeile in der Vorschau, gespeichert je Woche. Wochen, die nicht im Code stehen, bleiben.
+  const wzRoh = backup ? Object.fromEntries(Object.keys(einst).filter((k) => /^wz-/.test(k)).map((k) => { const v = einst[k]; delete einst[k]; return [k.slice(3), isObj(v) ? v.km : v]; })) : d.wochenziele;
+  if (wzRoh != null && (!backup || Object.keys(wzRoh).length)) {
+    const { o, faul } = cleanWochenziele(wzRoh), W = Object.keys(o).sort(), hat = (mo) => { const x = store.einst['wz-' + mo]; return (x && +x.km) || 0; }, km = (v) => de(v, v % 1 ? 1 : 0), neu = W.filter((mo) => hat(mo) !== o[mo]);
+    if (faul) skip.push('Wochenziele: ' + (W.length ? faul + (faul === 1 ? ' Woche' : ' Wochen') + ' nicht lesbar' : 'nicht lesbar'));
+    if (W.length) items.push({ g: 'einst', kind: 'wz', id: 'wochenziele', data: o, alt: wzStand(), art: !neu.length ? 'gleich' : W.some(hat) ? 'ersetzt' : 'neu', label: 'Wochenziele: ' + (W.length === 1 ? 'Woche ab ' + dShort(W[0]) : W.length + ' Wochen, ' + dShort(W[0]) + ' bis ' + dShort(addDays(W[W.length - 1], 6))),
+      note: neu.length ? 'Richtwerte in km: ' + neu.map((mo) => dShort(mo) + ' ' + (!o[mo] ? 'entfällt' : (hat(mo) ? km(hat(mo)) + ' → ' : '') + km(o[mo]))).join(', ') : '' });
+  }
   Object.entries(einst).forEach(([k, v]) => {
     const da = store.einst[k];
     if (k === 'ernaehrung') {
@@ -192,6 +201,7 @@ export function wendeAn(items) {
   const zurecht = (x) => x.roh.filter((u) => !(x.halt && x.halt.has(u.id))).map((u) => (!u.weg && u.datum !== heimTag(u) && !nimmt.has(u.datum) ? { ...u, weg: true } : u));
   items.forEach((it) => {
     if (it.art === 'gleich') return;
+    if (it.kind === 'wz') { Object.entries(it.data).forEach(([mo, km]) => { if (km) store.einst['wz-' + mo] = { ...(store.einst['wz-' + mo] || {}), km }; else delete store.einst['wz-' + mo]; }); Z.rev++; n++; return; }
     if (it.kind !== 'plan') { store[it.g][it.id] = it.data; Z.rev++; n++; return; }
     const tage = it.days.filter((x) => x.art !== 'gleich' && x.wahl === 'code'); if (!tage.length) return; n++;
     if (it.frisch) {

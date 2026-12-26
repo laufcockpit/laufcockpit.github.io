@@ -1,8 +1,8 @@
 /* Detailspalte: ein Tag mit seinen Einheiten und Läufen, oder eine ganze Woche. Auf schmalen Bildschirmen ein Bogen. */
-import { addDays, de, dLong, dShort, dur, ETAG, FERSE, FTAG, isoWeek, pace, TAGN, todayIso } from '../datum.js';
+import { addDays, de, dLong, dShort, dur, ETAG, FERSE, FTAG, isoWeek, monday, pace, TAGN, todayIso } from '../datum.js';
 import { einheitenAm, heimRoh, heimTag, istErledigt, konfliktAm, kurzVon, loeseKonflikt, runs, setzeErledigt } from '../modell.js';
 import { cleanBeschwerden, ernTag } from '../rechnen.js';
-import { laeufeNachTag, laufVorlage, stuecke, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zuletztGleich, zuletztRumpf } from '../planung.js';
+import { laeufeNachTag, laufVorlage, stuecke, stunden, tagBild, ueblich, wochenBild, wochenSoll, zeilenName, zeilenTyp, zeilenZahl, zuletztGleich, zuletztRumpf } from '../planung.js';
 import { save, store } from '../store.js';
 import { B, openSheet, statt } from './bogen.js';
 import { openBericht } from './bericht.js';
@@ -123,7 +123,7 @@ function maleWoche() {
   const zeit = W.tage.flatMap((T) => T.zeilen).reduce((a, z) => a + (z.r && z.r.dauer_s ? z.r.dauer_s / 60 : 0), 0);
   const kopf = W.zukunft ? (W.min ? stunden(W.min) : W.plan ? 'Geplant' : 'Kein Plan') : de(W.km, 1) + ' km';
   return [h('section', { class: 'eteil' }, h('div', { class: 'ek1' }, h('h3', { text: kopf })), W.zukunft && W.min ? h('p', { class: 'est', text: 'Laufen geplant' }) : null,
-    fakten([fakt('Läufe', W.laufSoll ? (W.zukunft ? String(W.laufSoll) : W.laufIst + ' von ' + W.laufSoll + (W.plus ? ', dazu ' + W.plus + ' ungeplant' : '')) : W.laeufe ? String(W.laeufe) : ''), fakt('Gym', W.gymSoll ? (W.zukunft ? String(W.gymSoll) : W.gymIst + ' von ' + W.gymSoll) : ''), fakt('Umfang nach Plan', W.kmSoll ? 'ca. ' + Math.round(W.kmSoll) + ' km' : ''), fakt('Gelaufene Zeit', zeit ? stunden(zeit) : '')]),
+    fakten([fakt('Läufe', W.laufSoll ? (W.zukunft ? String(W.laufSoll) : W.laufIst + ' von ' + W.laufSoll + (W.plus ? ', dazu ' + W.plus + ' ungeplant' : '')) : W.laeufe ? String(W.laeufe) : ''), fakt('Gym', W.gymSoll ? (W.zukunft ? String(W.gymSoll) : W.gymIst + ' von ' + W.gymSoll) : ''), fakt('Umfang nach Plan', W.kmSoll ? 'ca. ' + Math.round(W.kmSoll) + ' km' : ''), fakt('Richtwert', W.mo >= monday(todayIso()) && !wochenSoll(W).fest ? Math.round(wochenSoll(W).km) + ' km' : ''), fakt('Gelaufene Zeit', zeit ? stunden(zeit) : '')]),
     h('div', { class: 'akt' }, knopf(W.plan ? 'Plan bearbeiten' : 'Plan anlegen', 'edit', () => openPlan(mo), 'sec'), knopf('Woche an Claude', 'copy', () => openBericht(mo), 'sec'), knopf('Von Claude einfügen', 'paste', () => openImport(''), 'sec'))),
   h('section', { class: 'eauch' }, h('h4', { text: 'Tage' }), h('ul', null, W.tage.flatMap((T, i) => (T.zeilen.length ? T.zeilen : [null]).map((z, n) => h('li', null, h('button', { type: 'button', class: 'mt7', onclick: () => openTag(T.D, z ? { id: z.u && z.u.id, lauf: z.r && z.r.id } : {}) }, h('i', { class: 'wt7', text: n ? '' : TAGN[i] }), z && z.status !== 'frei' ? zeichen(zeilenTyp(z)) : h('span'), h('span', { text: z ? (z.status === 'frei' ? 'Frei' : zeilenName(z)) : '–' }), h('b', { text: z ? (z.status === 'entfallen' ? 'entfiel' : z.status === 'offen' ? 'offen' : zeilenZahl(z) + (z.r && z.r.km ? ' km' : '') || (z.status === 'erledigt' ? 'erledigt' : '')) : '' }))))))) ];
 }

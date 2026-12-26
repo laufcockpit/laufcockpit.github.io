@@ -1,6 +1,6 @@
 /* Bereich Kalender: Wochenraster (breit), eine Woche bildschirmfüllend (Handy quer) oder Mini-Monat mit Wochenliste (Handy hochkant), Ziehen mit der Maus. */
 import { addDays, DAY, de, dLong, dShort, isoWeek, MON, monday, MONL, parse, TAGN, todayIso } from '../datum.js';
-import { beschreibe, laeufeNachTag, ohneLinks, stunden, tagBild, ueblich, werte, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zusatz } from '../planung.js';
+import { beschreibe, laeufeNachTag, ohneLinks, stunden, tagBild, ueblich, werte, wochenBild, wochenSoll, zeilenName, zeilenTyp, zeilenZahl, zusatz } from '../planung.js';
 import { statt } from './bogen.js';
 import { openBericht } from './bericht.js';
 import { dataBtn, laufBtn } from './daten.js';
@@ -28,6 +28,7 @@ function blaettern(n) {
   R_.kal.mehr = 0; richtung = n > 0 ? 'vor' : 'zurueck'; render();
 }
 function rolle(n) { R_.kal.anker = addDays(anker(), 7 * n); R_.kal.mehr = 0; richtung = n > 0 ? 'vor' : 'zurueck'; render(); }
+const sollKm = (B) => (B.aktuell ? wochenSoll(B).km : B.kmSoll);   // laufende Woche: derselbe Wert wie auf Heute
 export function zuHeute() { const war = anker(), c = monday(todayIso()); R_.kal.anker = null; R_.kal.mehr = 0; richtung = war === c ? null : war < c ? 'vor' : 'zurueck'; render(); }
 function setzeAnsicht(a) { ansicht = a; try { localStorage.setItem(ANSICHT_KEY, a); } catch (e) {} richtung = 'wechsel'; render(); }
 
@@ -114,8 +115,8 @@ export function wochenZahlen(B) {
   return { laeufe, gym };
 }
 function wochenSpalte(B) {
-  const { laeufe, gym } = wochenZahlen(B), leer = B.zukunft && !B.plan, anteil = B.kmSoll ? Math.min(1, B.km / B.kmSoll) : null;
-  return h('div', { class: 'ks', role: 'gridcell' }, h('button', { type: 'button', class: 'ksb', 'data-fk': 'ks-' + B.mo, 'aria-label': 'Woche ' + isoWeek(B.mo) + ' ab ' + dShort(B.mo) + ': ' + (B.zukunft ? (B.min ? stunden(B.min) + ' Laufen geplant' : 'geplant') : de(B.km, 1) + ' Kilometer' + (B.kmSoll ? ' von etwa ' + Math.round(B.kmSoll) : '')) + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(B.mo)) },
+  const { laeufe, gym } = wochenZahlen(B), leer = B.zukunft && !B.plan, anteil = sollKm(B) ? Math.min(1, B.km / sollKm(B)) : null;
+  return h('div', { class: 'ks', role: 'gridcell' }, h('button', { type: 'button', class: 'ksb', 'data-fk': 'ks-' + B.mo, 'aria-label': 'Woche ' + isoWeek(B.mo) + ' ab ' + dShort(B.mo) + ': ' + (B.zukunft ? (B.min ? stunden(B.min) + ' Laufen geplant' : 'geplant') : de(B.km, 1) + ' Kilometer' + (sollKm(B) ? ' von etwa ' + Math.round(sollKm(B)) : '')) + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(B.mo)) },
     leer ? h('span', { class: 'kl', text: 'Kein Plan' }) : h('span', { class: 'kkm' }, B.zukunft ? (B.min ? stunden(B.min) : 'Plan') : de(B.km, 1), B.zukunft ? null : h('small', { text: ' km' })),
     laeufe ? h('span', { class: 'kl', text: laeufe }) : null, gym ? h('span', { class: 'kl', text: gym }) : null, B.zukunft && !leer ? h('span', { class: 'kl', text: 'geplant' }) : null,
     anteil != null && !B.zukunft ? h('span', { class: 'kbar', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.round(anteil * 100) + '%' })) : null));
@@ -179,8 +180,8 @@ const wochenName = (w, t) => { const off = Math.round((+parse(w) - +parse(monday
 function quer(K) {
   const mo = anker(), B = wochenBild(mo, K.L, K.T, K.t), { laeufe, gym } = wochenZahlen(B), name = wochenName(mo, K.t), sp = spanne(mo, addDays(mo, 6));
   const km = B.zukunft ? (B.min ? stunden(B.min) + ' geplant' : B.plan ? '' : 'Kein Plan') : null;
-  const summe = h('button', { type: 'button', class: 'qs', 'data-fk': 'qs', 'aria-label': 'Woche im Überblick: ' + (km || de(B.km, 1) + ' Kilometer' + (B.kmSoll ? ' von etwa ' + Math.round(B.kmSoll) : '')) + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(mo)) },
-    km != null ? h('b', { text: km }) : h('b', null, de(B.km, 1), h('small', { text: (B.kmSoll ? ' von ' + Math.round(B.kmSoll) : '') + ' km' })), laeufe ? h('span', { text: laeufe }) : null, gym ? h('span', { text: gym }) : null);
+  const summe = h('button', { type: 'button', class: 'qs', 'data-fk': 'qs', 'aria-label': 'Woche im Überblick: ' + (km || de(B.km, 1) + ' Kilometer' + (sollKm(B) ? ' von etwa ' + Math.round(sollKm(B)) : '')) + (laeufe ? ', ' + laeufe : '') + (gym ? ', ' + gym : ''), onclick: () => statt(() => openWoche(mo)) },
+    km != null ? h('b', { text: km }) : h('b', null, de(B.km, 1), h('small', { text: (sollKm(B) ? ' von ' + Math.round(sollKm(B)) : '') + ' km' })), laeufe ? h('span', { text: laeufe }) : null, gym ? h('span', { text: gym }) : null);
   const nav = h('div', { class: 'knav' }, h('button', { class: 'qbtn', type: 'button', 'aria-label': 'Vorige Woche', onclick: () => blaettern(-1) }, icon('links')), B.aktuell ? null : h('button', { class: 'btn sec', type: 'button', 'aria-label': 'Zu heute', onclick: zuHeute }, 'Heute'), h('button', { class: 'qbtn', type: 'button', 'aria-label': 'Nächste Woche', onclick: () => blaettern(1) }, icon('rechts')));
   const tage = h('div', { class: 'qw' + (B.aktuell ? ' jetzt' : '') + (richtung ? ' q-' + richtung : ''), role: 'group', 'aria-label': name }, B.tage.map((T, i) => h('button', { type: 'button', class: 'bl' + (T.D === K.t ? ' heute' : ''), 'data-tag': T.D, 'data-fk': 'qt-' + T.D, 'aria-current': T.D === K.t ? 'date' : null, 'aria-label': dLong(T.D) + (T.D === K.t ? ', heute' : '') + ': ' + beschreibe(T), onclick: (e) => { const o = klickZiel(e); statt(() => zeige(T.D, o)); } },
     h('span', { class: 'bd', 'aria-hidden': 'true' }, h('b', { text: TAGN[i] }), T.konflikt ? h('span', { class: 'kk', text: '!' }) : null, h('span', { text: +T.D.slice(8) + '.' })), h('span', { class: 'kz', 'aria-hidden': 'true' }, tagKarten(T, B, { werte: true })))));
@@ -211,7 +212,7 @@ function handy(K) {
 function wochenKarte(w, K) {
   const B = wochenBild(w, K.L, K.T, K.t), off = Math.round((+parse(w) - +parse(monday(K.t))) / (7 * DAY));
   const name = wochenName(w, K.t);
-  const rechts = B.zukunft ? (B.min ? stunden(B.min) + ' geplant' : B.plan ? 'geplant' : 'Kein Plan') : de(B.km, 1) + (B.kmSoll ? ' von ca. ' + Math.round(B.kmSoll) + ' km' : ' km');
+  const rechts = B.zukunft ? (B.min ? stunden(B.min) + ' geplant' : B.plan ? 'geplant' : 'Kein Plan') : de(B.km, 1) + (sollKm(B) ? ' von ca. ' + Math.round(sollKm(B)) + ' km' : ' km');
   // Leere Woche: eine Zeile mit sieben Tagen statt sieben leerer Zeilen. Jeder Tag lässt sich weiter antippen.
   if (off !== 0 && B.tage.every((T) => !T.zeilen.length && !T.konflikt)) return h('section', { class: 'wk leer', 'aria-label': name },
     h('button', { class: 'wkh', type: 'button', onclick: () => openWoche(w) }, h('b', { text: name }), h('span', { class: 'wkr', text: rechts })),

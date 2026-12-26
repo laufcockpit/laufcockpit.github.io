@@ -1,6 +1,7 @@
 /* Planung: Plan und Läufe zusammenführen. Status je Einheit, Wochensummen, Hinweise beim Verschieben. Ohne Oberfläche. */
 import { addDays, de, minOf, monday, pace, todayIso, typKey, TYPN } from './datum.js';
 import { einheitenAm, istErledigt, konfliktAm, kraftArt, kurzVon } from './modell.js';
+import { store } from './store.js';
 
 export function laeufeNachTag(R) { const m = new Map(); R.forEach((r) => { const a = m.get(r.datum); if (a) a.push(r); else m.set(r.datum, [r]); }); return m; }
 // Name einer Einheit in einer Zeile des Kalenders
@@ -31,7 +32,7 @@ export const zeilenName = (z) => (z.u ? nameVon(z.u) : laufName(z.r));
 export function zeilenZahl(z) {
   if (z.r) return z.r.km ? de(z.r.km, 1) : z.r.dauer_s ? Math.round(z.r.dauer_s / 60) + '′' : '';
   if (!z.u || z.u.art !== 'lauf' || z.status === 'entfallen') return '';
-  const m = minOf(z.u.soll && z.u.soll.min, false); return m ? Math.round(m) + '′' : z.u.soll && z.u.soll.km ? de(z.u.soll.km, 1) : '';
+  const m = minVon(z.u); return m ? Math.round(m) + '′' : z.u.soll && z.u.soll.km ? de(z.u.soll.km, 1) : '';
 }
 // Was der Name und die Zahl nicht schon sagen: „Berg-Schwelle am Band: 3×8 min bei 4 % (ca. 55 min)“ wird zu „3×8 min bei 4 %“
 export function zusatz(z) {
@@ -82,7 +83,12 @@ export function ueblich(R, t = todayIso()) {
   ['Locker', 'Long', 'Qualität'].forEach((ty) => { const p = R.filter((r) => typKey(r.typ) === ty && r.pace_s && r.datum >= ab && r.datum <= t).slice(-6).map((r) => r.pace_s).sort((a, b) => a - b); if (p.length) o[ty] = p[Math.floor(p.length / 2)]; });
   return o;
 }
-const kmSoll = (u, T) => { const s = u.soll || {}; if (s.km) return s.km; const p = T[typKey(u.typ || 'Locker')] || T.Locker || T.Long || T['Qualität']; return s.min && p ? s.min * 60 / p : null; };
+// Dauer der Einheit. Steht sie nur als Wiederholung im Titel („3×8 min“), ist sie unbekannt.
+export function minVon(u) {
+  const m = minOf(u.soll && u.soll.min, false); if (!m || kurzVon(u).dur) return m;
+  const w = String(u.titel || '').match(/\d\s*[×x]\s*(\d+(?:[.,]\d+)?)(?:\s*[–-]\s*(\d+(?:[.,]\d+)?))?\s*(?:min|′|')/); return w && minOf(w[0].replace(/^.*[×x]/, ''), false) === m ? null : m;
+}
+export const kmSoll = (u, T) => { const s = u.soll || {}; if (s.km) return s.km; const p = T[typKey(u.typ || 'Locker')] || T.Locker || T.Long || T['Qualität'], min = minVon(u); return min && p ? min * 60 / p : null; };
 export function wochenBild(mo, L, T, t = todayIso()) {
   const w = { mo, km: 0, laeufe: 0, plus: 0, laufSoll: 0, laufIst: 0, gymSoll: 0, gymIst: 0, min: 0, kmSoll: 0, luecke: false, plan: false, zukunft: mo > monday(t), aktuell: mo === monday(t), tage: [] };
   for (let i = 0; i < 7; i++) {
@@ -92,12 +98,18 @@ export function wochenBild(mo, L, T, t = todayIso()) {
       if (z.r) { w.km += z.r.km || 0; w.laeufe++; }
       if (z.status === 'ungeplant') w.plus++;
       if (!z.u || (w.zukunft && z.status === 'entfallen')) return;   // künftig: Was ausfällt, gehört nicht mehr zum Plan. Sonst zählt der ursprüngliche Plan.
-      if (z.u.art === 'lauf') { w.laufSoll++; if (z.r) w.laufIst++; const k = kmSoll(z.u, T); if (k) w.kmSoll += k; else w.luecke = true; if (z.u.soll && z.u.soll.min && z.status !== 'entfallen') w.min += z.u.soll.min; }
+      if (z.u.art === 'lauf') { w.laufSoll++; if (z.r) w.laufIst++; const k = kmSoll(z.u, T); if (k) w.kmSoll += k; else w.luecke = true; const min = minVon(z.u); if (min && z.status !== 'entfallen') w.min += min; }
       if (z.u.art === 'gym') { w.gymSoll++; if (z.status === 'erledigt') w.gymIst++; }
     });
   }
   if (w.luecke) w.kmSoll = 0;   // nur zeigen, wenn jeder geplante Lauf eine Länge hat
   return w;
+}
+/* Geplanter Umfang einer Woche: Sind alle Tage geplant, zählt der Plan, auch wenn er keinen Lauf enthält. Sonst gilt der Richtwert aus dem Import-Code, solange er höher ist
+   als das, was schon im Kalender steht. fest: kommt aus dem Plan. */
+export function wochenSoll(w) {
+  const x = store.einst['wz-' + w.mo], z = (x && +x.km) || 0, voll = !w.luecke && w.tage.every((T) => T.zeilen.length);
+  return voll || w.kmSoll >= z ? { km: w.kmSoll, fest: true } : { km: z, fest: false };
 }
 export const stunden = (min) => Math.floor(min / 60) + ':' + String(Math.round(min % 60)).padStart(2, '0') + ' h';
 

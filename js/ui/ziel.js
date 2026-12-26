@@ -1,7 +1,7 @@
 /* Bereich Ziel: Schätzung, Rennplan, Umfangspfad, Wettkampf-Dialog. */
 import { addDays, DAY, de, dFull, dShort, dur, isDate, iso, MON, monday, num, pace, parse, parseDur, todayIso } from '../datum.js';
 import { goals } from '../modell.js';
-import { laeufeNachTag, ueblich, wochenBild } from '../planung.js';
+import { laeufeNachTag, ueblich, wochenBild, wochenSoll } from '../planung.js';
 import { firstPred, nextGoal, predict, segPts, signM, spitze, verdict, weeks, weeksLeft } from '../rechnen.js';
 import { save, store } from '../store.js';
 import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, statt } from './bogen.js';
@@ -120,7 +120,7 @@ function methodBox() {
     h('div', { style: 'display:flex;flex-direction:column;gap:10px;margin-top:10px;font-size:15px;color:var(--ink-2)' },
       h('p', { text: 'Zwei Quellen fließen ein: Wettkämpfe der letzten 120 Tage, hochgerechnet mit der Riegel-Formel (Zeit × (Zieldistanz / Distanz) hoch 1,06), und das schnellste Kernteil-Tempo einer Schwellen-, Tempo- oder Progressionseinheit der letzten sechs Wochen, gelesen als Tempo für etwa eine Stunde. Liegen beide vor, zählt der Mittelwert.' }),
       h('p', { text: 'Die Einschätzung teilt die nötige Verbesserung durch die verbleibenden Wochen: bis 0,25 % pro Woche auf Kurs, bis 0,5 % ambitioniert, darüber sehr ambitioniert. Am meisten verbessert ein echter Testlauf über 5 oder 10 km die Schätzung.' }),
-      h('p', { text: 'Der Umfang folgt dem Fahrplan: in der Spitze 40 bis 45 km pro Woche für den Halbmarathon. Geplante Wochen kommen aus dem Kalender. Für die Wochen danach zeigt die App einen möglichen Weg dorthin mit einer leichteren Woche nach je drei Aufbauwochen und zwei Wochen Taper (40 bis 55 % weniger). Als Bremse gilt nicht „+10 % pro Woche“, das ist nicht belegt, sondern: kein einzelner Lauf mehr als 10 % länger als der längste der letzten 30 Tage.' })));
+      h('p', { text: 'Der Umfang folgt dem Fahrplan: in der Spitze 40 bis 45 km pro Woche für den Halbmarathon. Geplante Wochen kommen aus dem Kalender, danach zählen die Wochenziele von Claude, falls welche eingetragen sind. Für Wochen ohne beides zeigt die App einen möglichen Weg dorthin mit einer leichteren Woche nach je drei Aufbauwochen und zwei Wochen Taper (40 bis 55 % weniger). Als Bremse gilt nicht „+10 % pro Woche“, das ist nicht belegt, sondern: kein einzelner Lauf mehr als 10 % länger als der längste der letzten 30 Tage.' })));
 }
 function chartPrognose(host, ro, R, g) {
   const t = todayIso(), P = [];
@@ -150,18 +150,18 @@ function chartPfad(host, txt, ro, R, g, wl) {
   const t = todayIso(), end = monday(g.datum);
   const W = R.length ? weeks(R, [addDays(monday(t), -7 * 8), monday(R[0].datum)].sort().pop(), t) : [];
   const full = W.slice(-5, -1), cur4 = full.reduce((a, w) => a + w.km, 0) / Math.max(1, full.length), [von, peak] = spitze(g);
-  const L = laeufeNachTag(R), T = ueblich(R), geplant = (mo) => wochenBild(mo, L, T, t).kmSoll;
+  const L = laeufeNachTag(R), T = ueblich(R), geplant = (mo) => wochenSoll(wochenBild(mo, L, T, t));
   if (!W.length || end <= monday(t)) { host.replaceChildren(h('p', { class: 'empty', text: !W.length ? 'Noch keine Läufe.' : 'Der Wettkampf liegt in dieser Woche oder ist vorbei.' })); ro.hidden = true; return; }
   ro.hidden = false;
   // Aufbau bis zwei Wochen vor dem Rennen: geplante Wochen zählen, danach gleichmäßig bis in den Zielbereich
   const path = [], ziel = (von + peak) / 2, bau = []; for (let wk = addDays(monday(t), 7); wk <= end; wk = addDays(wk, 7)) bau.push(wk);
   let level = Math.max(cur4, full.length ? full[full.length - 1].km : 0), k = 0;
   bau.forEach((wk) => {
-    const left = Math.round((+parse(end) - +parse(wk)) / (7 * DAY)), plan = geplant(wk); let km;
+    const left = Math.round((+parse(end) - +parse(wk)) / (7 * DAY)), { km: plan, fest } = geplant(wk); let km;
     if (plan) { km = plan; if (left > 1) level = Math.max(level, plan); }
     else if (left <= 1) km = ziel * (left === 1 ? 0.6 : 0.45);
     else { k++; const rest = Math.max(1, Math.ceil((left - 1) * 0.6)); if (k % 4 === 0) km = level * 0.8; else { level = level < ziel ? Math.min(ziel, level + Math.min(4, Math.max(1.5, (ziel - level) / rest))) : level; km = level; } }
-    path.push({ woche: wk, km: Math.round(km * 10) / 10, plan: true, fest: !!plan });
+    path.push({ woche: wk, km: Math.round(km * 10) / 10, plan: true, fest: !!plan && fest, richt: !!plan && !fest });
   });
   const erreicht = path.find((x) => x.km >= von - 0.5), fertig = Math.max(...full.map((x) => x.km)) >= von;
   txt.textContent = 'Fahrplan: ' + von + ' bis ' + peak + ' km pro Woche in der Spitze. Der Schnitt der letzten vier vollen Wochen liegt bei ' + de(cur4, 1) + ' km. ' + (fertig ? 'Der Bereich ist schon erreicht.' : erreicht ? 'Auf diesem Weg erreichst du ihn in der Woche ab ' + dShort(erreicht.woche) + '.' : 'Bis zum Taper wird das knapp. Eine sichere Steigerung geht vor.');
@@ -176,10 +176,10 @@ function chartPfad(host, txt, ro, R, g, wl) {
   svg.append(s('rect', { x: m.l, width: w - m.l - m.r, y: y(peak), height: y(von) - y(peak), fill: 'var(--sunk)' }));
   all.forEach((p, i) => svg.append(s('rect', { x: x(i), y: y(p.km), width: bw, height: Math.max(0, y(0) - y(p.km)), rx: Math.min(4, bw / 2.5), fill: p.plan ? 'var(--surface)' : 'var(--ink-2)', stroke: p.plan ? 'var(--rand)' : null, 'stroke-width': p.plan ? 1.3 : null, 'stroke-dasharray': p.plan && !p.fest ? '3 2' : null })));
   let lastM = -1; all.forEach((p, i) => { const mo = parse(p.woche).getUTCMonth(); if (mo !== lastM) { lastM = mo; svg.append(s('text', { x: x(i) + bw / 2, y: hgt - 6, 'text-anchor': 'start', text: MON[mo] })); } });
-  const show = (i) => { const p = all[i]; ro.replaceChildren(h('b', { text: 'Woche ab ' + dShort(p.woche) + ': ' + de(p.km, 1) + ' km' }), p.fest ? ' nach Plan im Kalender.' : p.plan ? ' als möglicher Weg, kein Plan.' : ' gelaufen.'); };
+  const show = (i) => { const p = all[i]; ro.replaceChildren(h('b', { text: 'Woche ab ' + dShort(p.woche) + ': ' + de(p.km, 1) + ' km' }), p.fest ? ' nach Plan im Kalender.' : p.richt ? ' als Richtwert.' : p.plan ? ' als möglicher Weg, kein Plan.' : ' gelaufen.'); };
   all.forEach((p, i) => svg.append(s('rect', { class: 'hit', x: m.l + step * i, y: m.t, width: step, height: hgt - m.t - m.b, fill: 'transparent', tabindex: '0', role: 'button', 'aria-label': 'Woche ab ' + dShort(p.woche) + ', ' + de(p.km, 1) + ' Kilometer', onclick: () => show(i), onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(i); } } })));
   host.replaceChildren(svg);
-  host.append(h('div', { class: 'legend' }, h('span', null, h('i', { class: 'mu', style: 'background:var(--ink-2);border-color:transparent' }), 'gelaufen'), h('span', null, h('i', { class: 'mu', style: 'background:var(--surface);border-color:var(--rand)' }), 'geplant'), h('span', null, h('i', { class: 'mu gep' }), 'möglicher Weg'), h('span', null, h('i', { class: 'mu', style: 'border-color:transparent' }), 'Zielbereich')));
+  host.append(h('div', { class: 'legend' }, h('span', null, h('i', { class: 'mu', style: 'background:var(--ink-2);border-color:transparent' }), 'gelaufen'), h('span', null, h('i', { class: 'mu', style: 'background:var(--surface);border-color:var(--rand)' }), 'geplant'), h('span', null, h('i', { class: 'mu gep' }), 'Richtwert oder möglicher Weg'), h('span', null, h('i', { class: 'mu', style: 'border-color:transparent' }), 'Zielbereich')));
   show(W.length - 1);
 }
 

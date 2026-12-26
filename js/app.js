@@ -3,7 +3,7 @@ import { isDate, parseDur } from './datum.js';
 import { buildImport, wendeAn } from './import.js';
 import { aendere, ausText, einheitenAm, entferne, falleAus, istErledigt, konfliktAm, lege, normText, runs, setzeErledigt, setzeTag, tagText, verschiebe, wochenMitPlan, wochenplan } from './modell.js';
 import { hinweise, laeufeNachTag, ohneLinks, stuecke, tagBild, ueblich, wochenBild } from './planung.js';
-import { ernTag, langGrenze, pulsRichtung, pulsTempo, weekSummary } from './rechnen.js';
+import { cleanWochenziele, ernTag, hauptZiel, langGrenze, pulsRichtung, pulsTempo, weekSummary } from './rechnen.js';
 import { CFG_KEY, KEY, load, loadCfg, loadMeta, META_KEY, rufe, save, store, Z } from './store.js';
 import { B } from './ui/bogen.js';
 import { zeigeDarstellung } from './ui/darstellung.js';
@@ -15,6 +15,7 @@ import { himmelStand, sonne } from './ui/himmel.js';
 import { ansagen, cleanAblauf, ergebnis, flach } from './ablauf.js';
 import { gespielt, STIMME } from './ui/ansage.js';
 import { bandTest, bandWeiter } from './ui/laufmodus.js';
+import { wegWochen } from './ui/weg.js';
 import { bereich, checkDay, geh, go, neuZeichnen, R_, render } from './ui/rahmen.js';
 
 rufe.toast = toast; rufe.abgleichBald = syncSoon;
@@ -67,5 +68,5 @@ if ('launchQueue' in window) {
     else if (bereich(h) && bereich(h) !== R_.view) geh(h);
   });
 }
-window.__lc = { ansagen, cleanAblauf, ergebnis, flach, gespielt, STIMME, band: bandTest, himmelStand, sonne, ohneLinks, stuecke, langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
+window.__lc = { cleanWochenziele, hauptZiel, wegWochen, ansagen, cleanAblauf, ergebnis, flach, gespielt, STIMME, band: bandTest, himmelStand, sonne, ohneLinks, stuecke, langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
 { const f = document.getElementById('startfehler'); if (f) f.remove(); }   // doch noch gestartet (langsame Verbindung)

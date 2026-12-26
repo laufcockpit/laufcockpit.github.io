@@ -544,8 +544,9 @@ dialog.sheet::backdrop{background:var(--schleier)}
 }
 @media (max-width:699px) and (orientation:portrait),(max-width:559px){
 }
-.hg{display:grid;gap:16px;align-items:start}
-@media (min-width:1000px){.hg{grid-template-columns:minmax(0,1.32fr) minmax(0,1fr)}}
+.hg{display:grid;gap:16px}
+.links{display:flex;flex-direction:column;gap:16px;min-width:0} .links>.dran:last-child{flex:1}
+@media (min-width:1000px){.hg{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}}
 .dran{display:flex;flex-direction:column;gap:14px;padding:22px 24px 14px}
 .dk{color:var(--ink-2);font-weight:600;margin-bottom:-8px} .dh{display:flex;align-items:flex-start;gap:12px} .dh .zei{transform:scale(1.35);margin:9px 5px 0}
 .dt{font-family:var(--num);font-size:42px;font-weight:700;line-height:1.05;overflow-wrap:anywhere;min-width:0} .dn{font-size:16px;color:var(--ink-2)}
@@ -555,12 +556,30 @@ dialog.sheet::backdrop{background:var(--schleier)}
 .zk,.morgen{appearance:none;border:0;border-top:1px solid var(--line);background:none;width:100%;min-height:46px;padding:8px 0;display:flex;align-items:center;gap:10px;text-align:left;font-size:15px}
 .zk b,.morgen b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere} .zk svg,.morgen>svg{width:18px;height:18px;color:var(--muted);flex:none} .zk .zei svg,.morgen .zei svg{color:inherit;width:14px;height:14px} .zz{color:var(--muted)} .mk{color:var(--muted);min-width:28px} .morgen .mk{min-width:64px}
 .morgen{margin-top:auto}
-.seite{padding:4px 24px}
+.seite{padding:4px 24px;min-width:0}
+/* Heute erledigt: schmale Zeile mit Haken und Tagesbedarf */
+.hfertig{padding:14px 24px} .hfz{display:flex;align-items:center;gap:10px 24px;flex-wrap:wrap} .hfe{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px} .hfe .zk:first-child{border-top:0} .hff{display:flex;align-items:center;gap:10px;min-height:44px}
+.hfb{display:grid;grid-template-columns:auto auto;gap:0 8px;align-items:baseline;font-size:14px;color:var(--muted)} .hfb b{color:var(--ink);font-family:var(--num);font-size:20px;line-height:1.2} .hfb small{grid-column:1/-1;font-size:13px}
+/* Nächste Einheit */
+.dt button{appearance:none;border:0;background:none;padding:0;font:inherit;text-align:left;color:inherit;display:flex;align-items:flex-start;gap:6px} .dt button svg{width:24px;height:24px;color:var(--muted);flex:none;margin-top:.42em}
+.naechste .dabl{max-width:none;padding:0} .naechste .ablauf{gap:0;margin:0} .naechste .ablauf>p{padding:8px 0;border-top:1px solid var(--line)} .naechste .ablauf>p:first-child{border-top:0;padding-top:0} .naechste .ablauf ul{padding-block:4px 8px} .naechste .ablauf>.verweis{margin-block:4px}
+.dzahl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px} .dzahl div{display:flex;flex-direction:column} .dzahl dd{font-family:var(--num);font-weight:700;font-size:40px;line-height:1.05;white-space:nowrap} .dzahl small{font-size:18px;color:var(--ink-2)} .dzahl dt{font-size:14px;color:var(--muted)}
+.dunten{margin-top:auto;display:flex;flex-direction:column;gap:14px} .zuvor .zv{font-weight:600} .zuvor b{text-align:right;font-weight:400;color:var(--muted)} .zuvor .zz{color:var(--ink);font-weight:600}
+/* Weg zum Rennen */
+.weg{padding:18px 24px 8px;display:flex;flex-direction:column;gap:6px} .wegbild{margin-top:4px} .wegregler{touch-action:pan-y;cursor:pointer;border-radius:8px}
+.wg-ist{fill:var(--band)} .wg-plan{fill:color-mix(in srgb,var(--band) 17%,var(--surface))} .wg-jetzt{fill:none;stroke:var(--band);stroke-width:2} .wg-leer{fill:var(--line-2)} .wg-ziel{fill:var(--ink)} .wg-hell{fill:var(--surface)} .chart .wg-matt{fill:var(--ink-2);font-weight:600} .wg-fahne{fill:var(--ink);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+:root[data-theme="dunkel"] .wg-plan{fill:color-mix(in srgb,var(--band) 40%,var(--surface))} :root[data-theme="dunkel"] .wg-ist{fill:var(--long)} :root[data-theme="dunkel"] .wg-jetzt{stroke:var(--long)}
+@media (prefers-reduced-motion:no-preference){.auftritt .wuchs{transform-box:fill-box;transform-origin:50% 100%;animation:grow .3s var(--raus) backwards;animation-delay:calc(var(--i,0)*15ms)}}
+@container (max-width:104px){.bahn .kaz small{display:none}}
+.wegtext{margin-top:-4px;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;font-size:14px;color:var(--ink-2)} .wegtext b{color:var(--ink)} .wegtext .link{font-size:14px;flex:none}
+.hsh h2 button{white-space:nowrap}
 .hs{padding:18px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px} .hs:first-child{border-top:0}
 .hsh{display:flex;justify-content:space-between;align-items:baseline;gap:12px} .hsh h2 button{appearance:none;border:0;background:none;padding:0;min-height:40px;margin:-9px 0;display:flex;align-items:center;gap:4px;font-size:16px;font-weight:700;text-align:left} .hsh h2 svg{width:17px;height:17px;color:var(--muted);flex:none} .hsh .aside{font-size:14px;color:var(--muted);text-align:right}
 .hz{color:var(--ink-2)} .hz b{font-family:var(--num);font-size:36px;line-height:1.05;color:var(--ink);margin-right:2px} .hz .tag{margin-left:8px;vertical-align:2px} .hz>b+b{font-size:inherit}
+/* Ab 1000 px: Puls-Diagramm oben, darunter die kleinen Teile nebeneinander, beide Spalten gleich hoch */
+@media (min-width:1000px){.hg .seite{background:none;border-radius:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:1fr;gap:16px} .hg .hs{background:var(--surface);border-radius:var(--r-g);border-top:0;padding:18px 24px} .hg .hs:not(.hs-puls) .hsh{flex-wrap:wrap;gap:0 12px} .hs-puls{grid-column:1/-1} .hs-puls .chart{flex:1;min-height:180px} .hs:not(.hs-puls):last-child:nth-child(even){grid-column:1/-1}}
 .ko{display:flex;justify-content:space-between;gap:14px;font-size:15px} .ko span{color:var(--ink-2);text-align:right} .ko .k-warn{color:var(--warn);font-weight:600} .ko .k-bad{color:var(--bad);font-weight:600}
-@media (max-width:699px){.dran{padding:16px 16px 6px} .seite{padding:0 16px} .dt{font-size:34px} .dh .zei{margin-top:5px}}
+@media (max-width:699px){.dran{padding:16px 16px 6px} .seite{padding:0 16px} .hfertig{padding:12px 16px} .weg{padding:16px 16px 10px} .dzahl dd{font-size:34px} .dt{font-size:34px} .dh .zei{margin-top:5px}}
 
 /* ---------- Analyse, Körper, Ziel ---------- */
 .zweier,.stapel{display:grid;gap:16px;align-items:start;min-width:0} .stapel>*,.zweier>*{min-width:0}

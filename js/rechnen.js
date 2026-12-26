@@ -1,5 +1,5 @@
 /* Rechnen: Wochen, Schätzung, Tagesbedarf, Wochenbericht. Ohne Oberfläche. */
-import { addDays, DAY, de, dFull, dShort, dur, FERSE, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
+import { addDays, DAY, de, dFull, dShort, dur, FERSE, isDate, isObj, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
 import { aenderungen, einheitenAm, goals, gymAm, istErledigt, kraftArt, kurzVon, planFor, runs } from './modell.js';
 import { store } from './store.js';
 
@@ -43,17 +43,23 @@ export function langGrenze(R, t = todayIso()) {
 }
 /* Tempo bei gleichem Puls: nur lockere Läufe, draußen und Band getrennt. Umgerechnet wird über Schläge pro Kilometer auf einen
    gemeinsamen Puls. Das zeigt eine Richtung, keine Messung: Hügel, Hitze und Tagesform bleiben drin, deshalb immer mit Streuung. */
-const mittel = (A) => A.reduce((a, x) => a + x, 0) / A.length;
+const GLATT = 32;   // Breite der Glättung in Tagen
 export function pulsTempo(R, band = false, t = todayIso()) {
   const P = R.filter((r) => r.typ === 'Locker' && (r.ort === 'Band') === band && r.hf && r.pace_s && r.km >= 3 && r.dauer_s >= 1200 && r.datum <= t && r.datum >= addDays(t, -180));
   if (P.length < 4) return null;
   const hf = P.slice(-20).map((r) => r.hf).sort((a, b) => a - b), ref = Math.round(hf[Math.floor(hf.length / 2)] / 5) * 5;
   const X = P.filter((r) => Math.abs(r.hf - ref) <= 15).map((r) => ({ r, d: r.datum, p: r.pace_s * r.hf / ref, huegel: r.hm != null && r.hm / r.km > 12 }));
   if (X.length < 4) return null;
-  X.forEach((x, i) => { const vor = X.slice(Math.max(0, i - 4), i + 1).filter((y) => y.d >= addDays(x.d, -42)); x.m = mittel(vor.map((y) => y.p)); x.n = vor.length; });
-  const letzte = X[X.length - 1], streu = Math.sqrt(mittel(X.map((x) => (x.p - x.m) ** 2))), alt = X.filter((x) => x.n >= 3 && x.d <= addDays(letzte.d, -42)).pop();
-  const diff = alt && letzte.n >= 3 ? letzte.m - alt.m : null;
-  return { X, ref, jetzt: letzte.m, streu, diff, seit: alt ? alt.d : null, klar: diff != null && Math.abs(diff) > streu };
+  // Ruhige Linie: Gauß-Glättung über die Zeit, hügelige Läufe zählen halb. Große Zahl, Streuung und Richtung kommen alle aus dieser Linie.
+  const gew = (x) => (x.huegel ? 0.5 : 1), bei = (d) => { let a = 0, b = 0; X.forEach((x) => { const g = gew(x) * Math.exp(-0.5 * ((+parse(x.d) - +parse(d)) / DAY / GLATT) ** 2); a += g * x.p; b += g; }); return a / b; };
+  X.forEach((x) => { x.m = bei(x.d); });
+  const erste = X[0].d, letzte = X[X.length - 1].d, tage = Math.round((+parse(letzte) - +parse(erste)) / DAY), n = Math.max(1, Math.min(60, tage));
+  const linie = Array.from({ length: n + 1 }, (_, i) => addDays(erste, Math.round(tage * i / n))).map((d) => ({ d, m: bei(d) }));
+  const jetzt = bei(letzte), streu = Math.sqrt(X.reduce((a, x) => a + gew(x) * (x.p - x.m) ** 2, 0) / X.reduce((a, x) => a + gew(x), 0));
+  // Vergleich mit dem Stand vor zehn Wochen (oder dem Anfang der Linie), frühestens nach sechs Wochen und mit je drei Läufen an beiden Enden
+  const seit = [erste, addDays(letzte, -70)].sort().pop(), nah = (d) => X.filter((x) => Math.abs(+parse(x.d) - +parse(d)) <= 28 * DAY).length;
+  const diff = tage >= 42 && nah(seit) >= 3 && nah(letzte) >= 3 ? jetzt - bei(seit) : null;
+  return { X, ref, linie, jetzt, streu, diff, seit: diff == null ? null : seit, klar: diff != null && Math.abs(diff) > streu };
 }
 export function pulsRichtung(E) {
   if (E.diff == null) return 'Noch zu wenige Läufe für eine Richtung.';
@@ -68,6 +74,16 @@ export const cleanBeschwerden = (a) => {
 };
 export const beschwerden = (r) => (r.ferse > 0 ? [{ ort: 'Ferse', wert: r.ferse }] : []).concat(cleanBeschwerden(r.beschwerden) || []);
 export function nextGoal() { const t = todayIso(); return goals().find((z) => z.datum >= t) || null; }
+// Das Rennen, auf das der Streifen auf Heute zuläuft: das nächste, außer in den zwölf Wochen danach folgt ein längeres. So verdrängt ein Testlauf das Hauptrennen nicht.
+export const WEG_WOCHEN = 40;
+export function hauptZiel() { const t = todayIso(), Z = goals().filter((z) => z.datum >= t); return Z.length ? Z.filter((z) => z.datum <= addDays(Z[0].datum, 84)).sort((a, b) => b.distanz_km - a.distanz_km || (a.datum < b.datum ? -1 : 1))[0] : null; }
+/* Wochenziele aus dem Import-Code: { Montag: km }, Richtwerte für Wochen ohne fertigen Plan. 0 oder null nimmt eine Woche heraus.
+   Gespeichert je Woche als einst['wz-<Montag>'] = { km }, damit zwei Geräte verschiedene Wochen ergänzen können. */
+export function cleanWochenziele(v) {
+  const o = {}; let faul = 0; if (!isObj(v)) return { o, faul: 1 };
+  Object.entries(v).forEach(([k, x]) => { const n = typeof x === 'number' ? x : NaN; if (isDate(k) && (x === null || x === 0)) o[monday(k)] = 0; else if (isDate(k) && n >= 1 && n <= 300) o[monday(k)] = Math.round(n * 10) / 10; else faul++; });
+  return { o, faul };
+}
 export const weeksLeft = (g) => Math.max(0, Math.round((+parse(g.datum) - +parse(todayIso())) / (7 * DAY)));
 
 const RP_ART = ['flach', 'auf', 'steil', 'ab'];
