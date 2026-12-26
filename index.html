@@ -37,6 +37,7 @@
 <link rel="modulepreload" href="js/ui/ernaehrung.js">
 <link rel="modulepreload" href="js/ui/geraete.js">
 <link rel="modulepreload" href="js/ui/heute.js">
+<link rel="modulepreload" href="js/ui/himmel.js">
 <link rel="modulepreload" href="js/ui/kalender.js">
 <link rel="modulepreload" href="js/ui/koerper.js">
 <link rel="modulepreload" href="js/ui/lauf.js">
@@ -73,6 +74,9 @@
     <symbol id="i-sync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.5L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.5L20 15"/><path d="M20 20v-5h-5"/></symbol>
     <symbol id="i-haken" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-gym" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7v10M17 7v10M4 9.5v5M20 9.5v5M7 12h10"/></symbol>
+    <symbol id="i-fuesse" viewBox="0 0 24 24" fill="currentColor"><path d="M8.2 8.6c2.6-.9 6 .2 7 2.6.8 2-.7 3.3-.7 5.2 0 1.7.6 2.3.4 3.8-.3 1.7-1.7 2.8-3.4 2.8-2 0-3.1-1.5-3.4-3.5-.4-2.6-1.7-4.2-2-6.7-.2-2 .5-3.6 2.1-4.2z"/><circle cx="6.9" cy="4.3" r="2.5"/><circle cx="11.4" cy="4" r="1.7"/><circle cx="14.7" cy="5.2" r="1.5"/><circle cx="17.3" cy="7.3" r="1.35"/><circle cx="18.9" cy="10" r="1.2"/></symbol>
+    <symbol id="i-rumpf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.4" cy="8" r="2.1" fill="currentColor" stroke="none"/><path d="M8.3 10.5 20.5 14.5l.8 2.8M8.3 10.5V17.3H4.5"/><path d="M2 21h20" stroke-width="1.6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M10 7.8v8.4l6.6-4.2z" fill="var(--surface)"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14.5A7.5 7.5 0 1 1 9.5 5a6 6 0 0 0 9.5 9.5z"/></symbol>
     <symbol id="i-run" viewBox="0 0 24 24" fill="currentColor"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></symbol>
     <symbol id="i-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></symbol>
@@ -252,6 +256,7 @@
       <li><button type="button" id="m-restore"><span class="mi"><svg aria-hidden="true"><use href="#i-up"/></svg></span><span class="mt"><b>Backup laden</b><span>Datei auswählen und Daten übernehmen</span></span></button></li>
     </ul>
     <div class="f"><span class="lab" id="l-darst">Darstellung auf diesem Gerät</span><div class="chips" data-chips="darstellung" role="group" aria-labelledby="l-darst"><button type="button" data-v="hell">Hell</button><button type="button" data-v="dunkel">Dunkel</button><button type="button" data-v="auto">Wie das Gerät</button></div></div>
+    <div class="f"><span class="lab" id="l-himmel">Himmel über der Bahn</span><div class="chips" data-chips="himmel" role="group" aria-labelledby="l-himmel"><button type="button" data-v="an">Folgt der Tageszeit</button><button type="button" data-v="aus">Aus</button></div></div>
     <ul class="menu" id="m-kuerzel-g">
       <li><button type="button" id="m-kuerzel"><span class="mi"><svg aria-hidden="true"><use href="#i-tastatur"/></svg></span><span class="mt"><b>Tastaturkürzel</b><span>Übersicht, auch mit der Taste ?</span></span></button></li>
     </ul>

@@ -1,6 +1,6 @@
 /* Planung: Plan und Läufe zusammenführen. Status je Einheit, Wochensummen, Hinweise beim Verschieben. Ohne Oberfläche. */
 import { addDays, de, minOf, monday, pace, todayIso, typKey, TYPN } from './datum.js';
-import { einheitenAm, istErledigt, konfliktAm, kurzVon } from './modell.js';
+import { einheitenAm, istErledigt, konfliktAm, kraftArt, kurzVon } from './modell.js';
 
 export function laeufeNachTag(R) { const m = new Map(); R.forEach((r) => { const a = m.get(r.datum); if (a) a.push(r); else m.set(r.datum, [r]); }); return m; }
 // Name einer Einheit in einer Zeile des Kalenders
@@ -25,7 +25,7 @@ export function tagBild(D, L, t = todayIso()) {
   const aktiv = zeilen.some((z) => z.status !== 'frei');
   return { D, zeilen: aktiv ? zeilen.filter((z) => z.status !== 'frei') : zeilen.slice(0, 1), konflikt: !!konfliktAm(D) };
 }
-export const zeilenTyp = (z) => (z.r ? typKey(z.r.typ) : z.u.art === 'lauf' ? typKey(z.u.typ || 'Locker') : z.u.art);
+export const zeilenTyp = (z) => (z.r ? typKey(z.r.typ) : z.u.art === 'lauf' ? typKey(z.u.typ || 'Locker') : kraftArt(z.u) || z.u.art);
 export const zeilenName = (z) => (z.u ? nameVon(z.u) : laufName(z.r));
 // Eine Zahl je Zeile: gelaufene Kilometer oder geplante Minuten
 export function zeilenZahl(z) {
@@ -42,6 +42,37 @@ export function zusatz(z) {
   if (zeilenZahl(z)) t = t.replace(/\(?(?<![×x\d.,–-]\s?)(?:ca\.\s?)?\b\d+(?:\s?[–-]\s?\d+)?\s?(?:min\b|′)\)?(?!\s?(?:bei|@|in|mit|à|Pause|Trab))/u, '');
   t = t.replace(/^[\s,;:.+–-]+/, '').replace(/^\(([^()]*)\)/, '$1').replace(/\(\s*\)/g, '').replace(/\s+([,;.)])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[\s,;:+–-]+$/, '').replace(/(\d) (?=(?:%|min|km|s|m)(?![\p{L}\d]))/gu, '$1\u00a0');
   return t.toLowerCase() === name.toLowerCase() ? '' : t;
+}
+// ---- Links in den Details („Ashley 10 min: https://youtu.be/…“) ----
+const LINK = /\bhttps?:\/\/[^\s<>"„“”]+|(?<![\w./@-])(?:www\.|youtu\.be\/|(?:m\.)?youtube\.com\/)[^\s<>"„“”]+/gi;
+const saeubern = (t) => t.replace(/^[\s,;:.)|–•*-]+|[\s,;:(|–-]+$/g, '').replace(/^video\s*:\s*/i, '').trim();
+/* Eine Zeile in Stücke zerlegen: { text } oder { url, name, video }. Was direkt vor dem Link steht, ist sein Name;
+   steht davor nichts, zählt der Text dahinter, und lange Sätze bleiben Text. */
+export function stuecke(zeile) {
+  const out = [], text = (t) => { const x = saeubern(t); if (x) out.push({ text: x }); }; let ab = 0;
+  for (const m of String(zeile).matchAll(LINK)) {
+    let roh = m[0].replace(/[.,;:!?'\]]+$/, ''); if (!roh.includes('(')) roh = roh.replace(/\)+[.,;:!?]*$/, '');
+    let url; try { url = new URL(/^https?:/i.test(roh) ? roh : 'https://' + roh); } catch (e) { continue; }
+    const wo = url.hostname.replace(/^(www|m)\./, ''), video = /(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(wo), vor = saeubern(zeile.slice(ab, m.index)); let name = '';
+    if (vor.length > 70) out.push({ text: vor }); else name = vor;
+    out.push({ url: url.href, name, video, wo }); ab = m.index + roh.length;
+  }
+  const letzter = out[out.length - 1], rest = String(zeile).slice(ab);
+  if (letzter && out.length === 1 && !letzter.name && saeubern(rest).length <= 70) letzter.name = saeubern(rest); else if (letzter) text(rest); else if (rest.trim()) out.push({ text: rest.trim() });
+  out.forEach((x) => { if (x.url && !x.name) { x.name = x.video ? 'Video ansehen' : x.wo; x.namenlos = true; } });
+  return out;
+}
+export const verweise = (text) => String(text || '').split('\n').flatMap(stuecke).filter((x) => x.url);
+// Für Karten und Raster, wo ein Link nicht antippbar wäre: nur der Text
+export const ohneLinks = (text) => String(text || '').split('\n').map((z) => (z.search(LINK) < 0 ? z : (z.match(/^\s*[-•–*]\s+/) || [''])[0] + stuecke(z).map((x) => (x.url ? (x.namenlos ? '' : x.name) : x.text)).filter(Boolean).join(', '))).filter((z, i, A) => z.replace(/^\s*[-•–*]\s*/, '').trim() || !A[i].trim()).join('\n').trim();
+// Welches Rumpf-Video zuletzt dran war: die letzte abgehakte Rumpf-Einheit vor Tag D
+export function zuletztRumpf(u, D) {
+  if (kraftArt(u) !== 'rumpf') return null;
+  for (let i = 1; i <= 60; i++) {
+    const T = addDays(D, -i), x = einheitenAm(T).filter((y) => kraftArt(y) === 'rumpf' && y.status !== 'entfallen' && istErledigt(y)).pop(); if (!x) continue;
+    const name = verweise(x.details).filter((v) => !v.namenlos).map((v) => v.name).join(', ') || zusatz({ u: x }); return name ? { datum: T, name } : null;
+  }
+  return null;
 }
 // Gelaufene Werte in Kurzform
 export function werte(r) { return r ? [r.pace_s ? pace(r.pace_s) + ' /km' : '', r.hf ? 'Puls ' + r.hf : '', r.rpe ? 'RPE ' + r.rpe : ''].filter(Boolean) : []; }

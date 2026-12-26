@@ -41,6 +41,27 @@ def bericht_mit_frage_und_aenderungen(br):
     for x in ('Diese Woche (3. Mär bis 9. Mär)', 'Von mir am Plan geändert: Locker von Do 6. Mär auf Sa 8. Mär verschoben | Locker am Fr 7. Mär entfallen (krank)', 'Vorwoche (24. Feb', 'Meine Frage: Passt das so?'): assert x in t, (x, t)
     assert not p.locator('#s-bericht[open]').count(); p.click('[data-go=kalender]'); p.click('.kakt >> text=Woche an Claude'); a.ruhe(); p.click('#b-zurueck'); assert 'Letzte Woche' in p.inner_text('#b-woche'); p.click('#b-det summary'); t = p.inner_text('#b-text'); assert 'Woche (24. Feb' in t and 'Frage' not in t and 'geändert' not in t, t; fertig(a)
 @test
+def links_in_den_details(br):
+    a = App(br, leer()); st = lambda z: [(x.get('text'), x.get('url'), x.get('name'), x.get('video')) for x in js(a, 'z=>__lc.stuecke(z)', z)]; Y = 'https://youtu.be/abc'
+    gl(st('Ashley 10 min: ' + Y), [(None, Y, 'Ashley 10 min', True)]); gl(st(f'Video: MadFit ({Y}), ruhig atmen.'), [(None, Y, 'MadFit', True), ('ruhig atmen.', None, None, None)])
+    gl(st(Y), [(None, Y, 'Video ansehen', True)]); gl(st(Y + ' Core 12 min'), [(None, Y, 'Core 12 min', True)]); gl([x[2] for x in st(f'A: {Y} | B: www.youtube.com/watch?v=x&t=5')], ['A', 'B']); gl(st('Text: https://example.org/a_(b).')[0][1:3], ('https://example.org/a_(b)', 'Text'))
+    gl(st('3×8 min bei 4 %, z.B. am Band'), [('3×8 min bei 4 %, z.B. am Band', None, None, None)]); gl(st('javascript:alert(1) data:text/html,x mail@www.example.org'), [('javascript:alert(1) data:text/html,x mail@www.example.org', None, None, None)]); assert all(x[1] is None for x in st('https://'))
+    gl(js(a, 't=>__lc.ohneLinks(t)', f'- Rumpf: {Y}\n- {Y}\nruhig\n\nEnde'), '- Rumpf\nruhig\n\nEnde'); fertig(a)
+@test
+def rumpf_und_fuesse(br):
+    Y = 'https://youtu.be/'; a = App(br, leer(plan={MO: {'tage': {'mo': 'Rumpf 10 min', 'di': 'Fußball', 'mi': 'Rumpf 12 min + Füße', 'do': 'Fußkräftigung'}, 'details': {'mo': 'Core Eins: ' + Y + 'a', 'mi': '- Core Zwei: ' + Y + 'b'}}}, einst={'ernaehrung': {'groesse_cm': 180, 'gewicht_kg': 75, 'alter': 40, 'alltag': 1.35}})); p = a.p
+    gl([u['art'] for i in range(4) for u in a.ein(tag(i))], ['gym', 'lauf', 'gym', 'gym', 'gym']); M = lambda i: js(a, 'd=>__lc.ernTag(d).parts.map(x=>[x[0],Math.round(x[1]/75/.04)])', tag(i)); gl(M(2), [['Rumpf', 12], ['Füße', 5]]); gl(M(3), [['Fußkräf', 5]])
+    assert 'Zuletzt' not in p.inner_text('.dran'); p.click('text=Ausblenden'); gl(p.get_attribute('.dran a.verweis', 'href'), Y + 'b'); gl((p.get_attribute('.dran a.verweis', 'target'), p.get_attribute('.dran a.verweis', 'rel')), ('_blank', 'noopener noreferrer')); gl(p.locator('.bl[data-tag="2031-03-05"] use').evaluate_all('E=>E.map(e=>e.getAttribute("href"))'), ['#i-rumpf', '#i-fuesse'])
+    a.haken(0); p.click('[data-go=heute]'); a.ruhe(); assert 'Zuletzt am 3. Mär: Core Eins' in p.inner_text('.dran'), p.inner_text('.dran'); p.click('[data-go=kalender]'); a.ruhe(); p.click('.seg >> text=Woche'); a.ruhe(); assert 'youtu' not in p.inner_text('#v-kalender') and 'Core Zwei' in p.inner_text('#v-kalender'); fertig(a)
+@test
+def leere_woche_ist_kompakt(br):
+    a = App(br, leer(plan={MO: WO, '2031-03-17': WO})); p = a.p; W = p.locator('.wk'); p.set_viewport_size({'width': 412, 'height': 915}); a.ruhe(); p.click('[data-go=kalender]'); a.ruhe(); gl([W.nth(i).locator('.wt').count() for i in range(4)], [7, 0, 7, 0]); H = W.nth(1).bounding_box()['height']; assert H < 130, H; assert 'Kein Plan' in W.nth(1).inner_text()
+    p.click('#kl-2031-03-12'); a.ruhe(); assert 'Mittwoch, 12. März' in p.inner_text('#s-tag-t'); p.click('.eneu >> text=/^Lauf$/'); a.ruhe(); p.fill('#u-titel', 'Locker 30 min'); p.click('#s-einheit [type=submit]'); a.ruhe(); gl(W.nth(1).locator('.wt').count(), 7)
+    p.evaluate('scrollTo(0,1e6)'); p.wait_for_timeout(300); assert W.count() > 6, W.count(); fertig(a)
+@test
+def hinweis_unten_und_eine_woche(br):
+    a = App(br, leer(laeufe={'x': lauf('2031-03-04')}, plan={MO: WO})); p = a.p; Y = lambda s: p.locator(s).bounding_box()['y']; assert Y('#hinweis16') > Y('.bahn') and Y('#hinweis16') > Y('.dran'); p.click('[data-go=analyse]'); t = p.inner_text('.view.on'); assert 'eine Woche mit Plan' in t and '1 Wochen' not in t; fertig(a)
+@test
 def laeufe_tabelle(br):
     L = {f'l{i}': lauf(tage(9 * i), km=5 + i, dauer_s=(5 + i) * (400 - 5 * i), hf=140 + i, **({'notiz': 'Regen am See'} if i == 3 else {})) for i in range(12)}; L['ohne'] = {'datum': tage(1), 'typ': 'Long', 'dauer_s': 5000}
     a = App(br, leer(laeufe=L)); p = a.p; p.click('[data-go=analyse]'); p.click('.seg >> text=Läufe'); sp = lambda n: [x.strip() for x in p.locator(f'.ltab tbody tr td:nth-child({n})').all_inner_texts()]

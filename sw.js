@@ -1,10 +1,10 @@
 /* Lauf-Cockpit Service Worker. Die App-Dateien einer Version gehören zusammen: Eine neue Version wird erst vollständig geladen und
    geprüft (SHA-256 je Datei), dann ersetzt sie die alte im Ganzen. Bricht die Verbindung mitten im Update ab, bleibt die alte Version.
    CACHE und SHELL schreibt werkzeug/stand.py, nicht von Hand ändern. */
-const CACHE = 'laufcockpit-v21';
+const CACHE = 'laufcockpit-v22';
 const SHELL = {
-  'index.html': '03bb59f62d7a73ca',
-  'app.css': '0933c8603b4a30ec',
+  'index.html': '96dc23f03429e38c',
+  'app.css': '62e14890fbc56141',
   'manifest.webmanifest': 'a91ea99a5c92d833',
   'fonts/barlow-condensed-600.woff2': '215a93c696f44203',
   'fonts/barlow-condensed-700.woff2': '3787a5a419171630',
@@ -14,31 +14,32 @@ const SHELL = {
   'icons/icon-512.png': '5e8483d86a638744',
   'icons/icon-maskable-512.png': 'c568d7232d5584b8',
   'js/abgleich.js': 'ed4a894242885783',
-  'js/app.js': '5b17e30c5ea9a530',
-  'js/datum.js': 'c32593488d8f6f88',
+  'js/app.js': 'd501e1fdae8c3a15',
+  'js/datum.js': '247616de78f98531',
   'js/import.js': '23dd14429e4f6100',
-  'js/modell.js': '8f2157e40b1c4d7c',
-  'js/planung.js': '87fcbde9d00505e7',
-  'js/rechnen.js': '7a65642a002918ff',
+  'js/modell.js': '0b604762a39bf3e1',
+  'js/planung.js': '80493a67fcf04b8d',
+  'js/rechnen.js': '25829c2c26827048',
   'js/store.js': 'a23dd603ac6c5b00',
-  'js/ui/auswertung.js': '06b55da2cb2123f9',
+  'js/ui/auswertung.js': '94040f214f1f5a43',
   'js/ui/bericht.js': '369d91b955ed0e1d',
   'js/ui/bogen.js': 'e145e02e3c427e80',
-  'js/ui/darstellung.js': 'bbaf1a6f81f400a0',
+  'js/ui/darstellung.js': 'faffff589a2bd671',
   'js/ui/daten.js': '617f8460081f4bb7',
-  'js/ui/dom.js': 'cd3248ec1c555559',
+  'js/ui/dom.js': '457e815c47e6bd14',
   'js/ui/einfuegen.js': '16eefc3c28121e92',
   'js/ui/einheit.js': '5fc8adc32d7dde8d',
   'js/ui/ernaehrung.js': 'd8c7c1db98cbc87c',
   'js/ui/geraete.js': '83a651fa88ccf35d',
-  'js/ui/heute.js': '5df04dcb7604d121',
-  'js/ui/kalender.js': 'da5eb0c35fff17b7',
+  'js/ui/heute.js': '52a5208dcc27ca1b',
+  'js/ui/himmel.js': 'fcab53f0c2fb2e41',
+  'js/ui/kalender.js': '525d6681b9997364',
   'js/ui/koerper.js': '084d58997375278c',
   'js/ui/lauf.js': 'c574ef9a0a2bbcd0',
   'js/ui/plan.js': '42a808652abede99',
   'js/ui/puls.js': '7fca0c6f721fcfb5',
-  'js/ui/rahmen.js': 'afe6942ea6c81de1',
-  'js/ui/tagbogen.js': 'c62c42bbc136382c',
+  'js/ui/rahmen.js': 'f31d5257056ab3a3',
+  'js/ui/tagbogen.js': '51335cc68f4848cd',
   'js/ui/ziel.js': '8061f2e1bfeaa398'
 };
 const ganz = async (name, soll) => {

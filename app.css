@@ -139,14 +139,14 @@ main{padding-bottom:calc(var(--nav-h) + var(--sb) + 20px)}
 .zei::before{content:"";position:absolute;display:none}
 .zei svg{position:relative;width:16px;height:16px}
 .z-Locker::before{display:block;width:20px;height:20px;border-radius:50%;background:var(--locker)} .z-Locker{color:var(--auf-locker)}
-.z-gym,.z-sonst,.z-notiz,.z-ruhe{width:18px}
+.z-gym,.z-fuesse,.z-rumpf,.z-sonst,.z-notiz,.z-ruhe{width:18px}
 .z-Long::before{display:block;width:22px;height:16px;border-radius:5px;background:var(--long)} .z-Long{color:var(--auf-long)}
 .z-Qualität::before{display:block;width:16px;height:16px;border-radius:3px;transform:rotate(45deg);background:var(--quali)} .z-Qualität{color:var(--auf-quali)}
 .z-Locker svg,.z-Long svg{width:14px;height:14px} .z-Qualität svg{width:13px;height:13px}
 /* Kleine Formen ohne Läufer, nur wo er nicht mehr lesbar wäre */
 .fm{display:inline-block;flex:none;width:7px;height:7px;background:var(--ink-2);border-radius:1px}
 .f-Locker{border-radius:50%;background:var(--locker)} .f-Long{width:10px;height:5px;border-radius:2px;background:var(--long)} .f-Qualität{width:6px;height:6px;transform:rotate(45deg);background:var(--quali)}
-.f-gym,.f-sonst{width:8px;height:3px;background:var(--neutral)} .f-notiz{background:var(--neutral);border-radius:50%;width:4px;height:4px}
+.f-gym,.f-fuesse,.f-rumpf,.f-sonst{width:8px;height:3px;background:var(--neutral)} .f-notiz{background:var(--neutral);border-radius:50%;width:4px;height:4px}
 .fm.hohl{background:transparent!important;box-shadow:inset 0 0 0 1.5px var(--c,currentColor)}
 .f-Locker.hohl{--c:var(--locker)} .f-Long.hohl{--c:var(--long)} .f-Qualität.hohl{--c:var(--quali)}
 
@@ -287,6 +287,9 @@ main:has(#v-kalender.on){padding-bottom:0}
 .wk.jetzt .wt{border-top:0;background:var(--spur);border-radius:var(--r);margin-top:4px;padding:6px 6px 6px 4px}
 .wk.jetzt .wd{color:var(--band-ink)} .wk.jetzt .heute .wd{background:var(--band-fertig);color:#9B3122}
 .wt.wahl{box-shadow:inset 0 0 0 1.5px var(--line-2);border-radius:var(--r)} .wk.jetzt .wt.wahl{box-shadow:inset 0 0 0 1.5px var(--band-linie)}
+.wl7{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.wl7 button{appearance:none;border:0;background:none;min-height:48px;padding:4px 0 6px;border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;line-height:1.25;color:var(--muted);scroll-margin:80px} .wl7 b{font-family:var(--num);font-size:18px;color:var(--ink-2)}
+.wl7 .wahl{box-shadow:inset 0 0 0 1.5px var(--line-2)}
 .kende{height:1px}
 @media (prefers-reduced-motion:no-preference){
   .g-vor{animation:gvor .2s var(--raus)} .g-zurueck{animation:gzur .2s var(--raus)} .g-wechsel{animation:gwech .24s var(--raus)}
@@ -315,6 +318,8 @@ main:has(#v-kalender.on){padding-bottom:0}
 .fakten dt{color:var(--muted)} .fakten dd{font-weight:600;text-align:right;overflow-wrap:anywhere}
 .sheet-b h4{font-size:15px;font-weight:700}
 .ablauf{display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--ink-2);margin-top:-4px;overflow-wrap:anywhere}
+.verweis{display:flex;align-items:center;gap:10px;width:fit-content;max-width:100%;min-height:44px;padding:6px 14px 6px 9px;border-radius:var(--r);background:var(--akt-soft);color:var(--akt-soft-ink);font-size:15px;font-weight:700;line-height:1.3;text-decoration:none;overflow-wrap:anywhere} .verweis svg{width:26px;height:26px;flex:none} .verweis:active{background:var(--sunk)} .ablauf li .verweis{margin:4px 0}
+.gz{display:flex;flex-direction:column;gap:8px;padding-bottom:4px} .gz .rz{padding-left:2px}
 .ablauf ul{list-style:disc;padding-left:18px;display:flex;flex-direction:column;gap:3px}
 .notiz{font-size:15px;color:var(--ink-2);white-space:pre-line;overflow-wrap:anywhere}
 .vgl{width:100%;border-collapse:collapse;font-size:15px}
@@ -478,6 +483,30 @@ dialog.sheet::backdrop{background:var(--schleier)}
 .gchk .gl{font-weight:700;font-size:15px;overflow-wrap:anywhere} .gchk .gs{font-size:13px;font-weight:600;color:var(--muted)}
 .gchk.on{background:var(--ok-soft);border-color:var(--ok-fill)} .gchk.on .gbox{background:var(--ok-fill);box-shadow:none;color:var(--auf-voll)} .gchk.on .gs{color:var(--ok)}
 
+/* ---------- Himmel über der Bahn (js/ui/himmel.js) ----------
+   h1 oben, h2 Mitte, h3 Horizont; Schrift --h-ink/--h-ink2 muss auf h1 bis h2 lesbar sein (tests/test_bedienung.py) */
+#v-heute{position:relative}
+#v-heute .screen{position:relative}
+#v-heute[data-himmel="morgen"]{--h1:#D3CBE4;--h2:#F2CDBF;--h3:#FBB27C;--hs:#FFF0D6;--hh:#DB9A8C;--hv:#A9606A;--h-ink:#2A1D24;--h-ink2:#4B3943;--h-linie:rgba(42,29,36,.45)}
+#v-heute[data-himmel="tag"]{--h1:#C4DAE6;--h2:#DCE7E8;--h3:#F8E9D8;--hs:#FFFAEA;--hh:#C3CFC8;--hv:#8FA69B;--h-ink:#2A1D24;--h-ink2:#46404A;--h-linie:rgba(42,29,36,.42)}
+#v-heute[data-himmel="abend"]{--h1:#432F75;--h2:#793C7A;--h3:#F08A58;--hs:#FFD79A;--hh:#6A3566;--hv:#3A1D4A;--h-ink:#FFFFFF;--h-ink2:#F6E6EC;--h-linie:rgba(255,255,255,.55)}
+#v-heute[data-himmel="nacht"]{--h1:#150F26;--h2:#211738;--h3:#3F2C5C;--hs:transparent;--hh:#181028;--hv:#0E0819;--h-ink:#F6EEF0;--h-ink2:#D6C8D9;--h-linie:rgba(246,238,240,.45)}
+:root[data-theme="dunkel"] #v-heute[data-himmel="morgen"]{--h1:#2D2347;--h2:#5A3450;--h3:#C06A4C;--hs:#F6C48E;--hh:#472A40;--hv:#2C1A30;--h-ink:#F6EEF0;--h-ink2:#E3D3DA;--h-linie:rgba(246,238,240,.45)}
+:root[data-theme="dunkel"] #v-heute[data-himmel="tag"]{--h1:#24384C;--h2:#33495A;--h3:#6B6670;--hs:#D9D3C4;--hh:#2C3A47;--hv:#1F2A36;--h-ink:#F6EEF0;--h-ink2:#DCD6DD;--h-linie:rgba(246,238,240,.45)}
+:root[data-theme="dunkel"] #v-heute[data-himmel="abend"]{--h1:#2A1C4E;--h2:#5B2E60;--h3:#B95A40;--hs:#F2B06E;--hh:#3F2145;--hv:#261430}
+:root[data-theme="dunkel"] #v-heute[data-himmel="nacht"]{--h1:#0E0918;--h2:#170F27;--h3:#2E2045;--hh:#120B1E;--hv:#0A0612}
+.himmel{position:absolute;left:0;right:0;top:0;height:150px;overflow:hidden;pointer-events:none;background:linear-gradient(var(--h1),var(--h2) calc(100% - 100px),var(--h3) calc(100% - 58px))}
+.himmel>*{position:absolute}
+.sonne{width:24px;height:24px;border-radius:50%;left:var(--sx);bottom:calc(52px + 16px*var(--sy));margin-left:-12px;background:var(--hs);box-shadow:0 0 26px 10px color-mix(in srgb,var(--hs) 50%,transparent)}
+.huegel{left:0;bottom:0;width:100%;height:100px} .huegel .hinten{fill:var(--hh)} .huegel .vorn{fill:var(--hv)}
+.sterne,.mast,[data-himmel="nacht"] .sonne{display:none} [data-himmel="nacht"] :is(.sterne,.mast){display:block}
+.sterne{inset:0 0 70px;background:radial-gradient(circle at 24px 12px,#fff 0 .8px,transparent 1.4px),radial-gradient(circle at 96px 66px,#fff 0 .6px,transparent 1.2px),radial-gradient(circle at 158px 9px,#fff 0 1px,transparent 1.6px),radial-gradient(circle at 213px 70px,#fff 0 .7px,transparent 1.3px);background-size:241px 97px;opacity:.6}
+.mast{width:36px;height:44px;bottom:46px;overflow:visible} .m1{left:12%} .m2{left:80%}
+.mast .stiel{fill:#7A6A88} .mast .lampe{fill:#FFF8E4} .mast .kegel{fill:#FFE9B8;opacity:.17;filter:blur(2.5px)} .mast .schein{fill:#FFEFC8;opacity:.42;filter:blur(7px)}
+#v-heute[data-himmel="nacht"] .topbar+.bahn{box-shadow:0 -6px 30px -8px rgba(255,233,184,.5)}
+#v-heute[data-himmel] .topbar{--ink:var(--h-ink);--muted:var(--h-ink2);--line-2:var(--h-linie);color:var(--ink);margin-bottom:26px}
+@media (max-height:500px) and (min-width:560px){#v-heute[data-himmel] .topbar{margin-bottom:24px}}
+
 /* ---------- Heute ---------- */
 .bahn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;background:var(--band);color:var(--band-ink);border-radius:var(--r-g);padding:10px}
 .bt{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;min-width:0}
@@ -508,7 +537,7 @@ dialog.sheet::backdrop{background:var(--schleier)}
 @media (max-width:999px){
   .bahn{grid-template-columns:minmax(0,1fr);padding:12px 0;gap:8px}
   .bs{order:-2;flex-direction:row;align-items:baseline;justify-content:flex-start;gap:2px 10px;flex-wrap:wrap;padding:0 16px;min-width:0} .bkm{font-size:40px} .bzz{margin-left:auto;flex-direction:row;gap:12px} .bs .kbar{margin-top:6px;flex:0 0 100%}
-  .bw{order:-1;display:grid;grid-template-columns:repeat(7,1fr);padding:0 12px;cursor:pointer} .bw>span{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0 5px;border-radius:8px;font-size:13px;color:var(--band-2)} .bw b{font-weight:600} .bw .heute b{color:var(--band-ink);font-weight:800;box-shadow:0 1.5px 0 var(--band-ink)} .bw .fm{background:var(--band-ink)} .bw .fm.hohl{--c:var(--band-ink)} .bw :is(.f-gym,.f-sonst){width:6px;height:6px}
+  .bw{order:-1;display:grid;grid-template-columns:repeat(7,1fr);padding:0 12px;cursor:pointer} .bw>span{display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 0 5px;border-radius:8px;font-size:13px;color:var(--band-2)} .bw b{font-weight:600} .bw .heute b{color:var(--band-ink);font-weight:800;box-shadow:0 1.5px 0 var(--band-ink)} .bw .fm{background:var(--band-ink)} .bw .fm.hohl{--c:var(--band-ink)} .bw :is(.f-gym,.f-fuesse,.f-rumpf,.f-sonst){width:6px;height:6px}
   .bt{display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding:0 26px;padding:0 12px;scrollbar-width:none} .bt::-webkit-scrollbar{display:none}
   .bl{flex:1 0 124px;padding:8px 6px;min-height:156px;gap:7px;border-radius:12px;scroll-snap-align:start} .bd{font-size:15px;padding:0 4px} .bl .frei{font-size:15px;padding:6px 5px}
   .bl .kz,.bl .ka{flex:1} .bl .kax{-webkit-line-clamp:4}

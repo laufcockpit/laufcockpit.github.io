@@ -37,7 +37,7 @@ export function toast(msg, akt) {
 export const tag = (txt, cls) => h('span', { class: 'tag' + (cls ? ' ' + cls : ''), text: txt });
 export const typDot = (t) => h('i', { class: 'dot t-' + typKey(t), 'aria-hidden': 'true' });
 // Zeichen einer Einheit: Läufe immer mit Läufer, der Typ kommt als Form und Farbe dazu (Kreis, Balken, Raute)
-const ZEI = { gym: 'gym', ruhe: 'moon', notiz: 'notiz', sonst: 'sonst' };
+const ZEI = { gym: 'gym', fuesse: 'fuesse', rumpf: 'rumpf', ruhe: 'moon', notiz: 'notiz', sonst: 'sonst' };
 export const zeichen = (typ) => h('span', { class: 'zei z-' + (ZEI[typ] ? typ : typKey(typ)), 'aria-hidden': 'true' }, icon(ZEI[typ] || 'run'));
 export function topbar(id, title, sub, ...rechts) {
   return h('header', { class: 'topbar' }, h('div', { class: 't' }, h('h1', { id: 'h-' + id, text: title }), sub ? h('p', { class: 'sub', text: sub }) : null), h('div', { class: 'tr' }, rechts));

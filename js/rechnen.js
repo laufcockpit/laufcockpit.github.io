@@ -1,6 +1,6 @@
 /* Rechnen: Wochen, Schätzung, Tagesbedarf, Wochenbericht. Ohne Oberfläche. */
 import { addDays, DAY, de, dFull, dShort, dur, FERSE, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
-import { aenderungen, einheitenAm, goals, gymAm, istErledigt, kurzVon, planFor, runs } from './modell.js';
+import { aenderungen, einheitenAm, goals, gymAm, istErledigt, kraftArt, kurzVon, planFor, runs } from './modell.js';
 import { store } from './store.js';
 
 export function weeks(R, from, to) {
@@ -117,7 +117,7 @@ export const ernGrund = (p) => 10 * p.gewicht_kg + 6.25 * p.groesse_cm - 5 * p.a
 export const r50 = (v) => Math.round(v / 50) * 50, r5 = (v) => Math.round(v / 5) * 5;
 // Trainingseinheiten eines Tages für den Bedarf
 const ernUnits = (day) => einheitenAm(day).filter((u) => ['lauf', 'gym', 'sonst'].includes(u.art) && u.status !== 'entfallen').map((u) => {
-  const label = kurzVon(u).label, min = (u.soll && u.soll.min) || (u.art === 'lauf' ? 40 : /rumpf|core/i.test(label) ? 15 : 45);
+  const label = kurzVon(u).label, min = (u.soll && u.soll.min) || (u.art === 'lauf' ? 40 : kraftArt(u) === 'fuesse' ? 5 : kraftArt(u) === 'rumpf' || /rumpf|core/i.test(label) ? 15 : 45);
   return { label, art: u.art, long: u.typ === 'Long', quali: u.typ === 'Qualität' || u.typ === 'Wettkampf', min };
 });
 export function ernTag(day) {

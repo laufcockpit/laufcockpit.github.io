@@ -1,7 +1,7 @@
 /* Bereich Heute: Wochenbahn, heutige Einheit, daneben Richtung und Ziel. */
 import { addDays, de, dLong, dShort, dur, FERSE, isoWeek, monday, pace, parse, TAGN, todayIso } from '../datum.js';
 import { istErledigt, kurzVon } from '../modell.js';
-import { beschreibe, laeufeNachTag, nameVon, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl } from '../planung.js';
+import { beschreibe, laeufeNachTag, nameVon, tagBild, ueblich, verweise, wochenBild, zeilenName, zeilenTyp, zeilenZahl } from '../planung.js';
 import { beschwerden, ernTag, firstPred, langGrenze, nextGoal, predict, pulsRichtung, pulsTempo, streak, verdict, weeksLeft } from '../rechnen.js';
 import { store, Z } from '../store.js';
 import { statt } from './bogen.js';
@@ -9,8 +9,9 @@ import { backupSpeichern, dataBtn, laufBtn, openData } from './daten.js';
 import { $, breit, h, icon, motion, tag, topbar, zeichen } from './dom.js';
 import { tagKarten, wochenZahlen } from './kalender.js';
 import { chartPuls } from './puls.js';
+import { himmel, himmelMass } from './himmel.js';
 import { go, R_, render } from './rahmen.js';
-import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, zuletzt } from './tagbogen.js';
+import { abhaken, ablauf, aktionen, fakt, fakten, frisch, laufFakten, koerperTags, konfliktBox, openTag, openWoche, rumpfZuletzt, verweis, zuletzt } from './tagbogen.js';
 
 // Einmaliger Hinweis beim Sprung von Version 15 oder älter, bevor sich am Plan etwas ändert
 const HINWEIS_KEY = 'laufcockpit.hinweis';
@@ -26,12 +27,12 @@ function hinweis16() {
 export function renderHeute(R) {
   const t = todayIso(), L = laeufeNachTag(R), W = wochenBild(monday(t), L, ueblich(R), t);
   const root = h('div', { class: 'screen' }, topbar('heute', 'Heute', (breit() ? dLong(t) : TAGN[(parse(t).getUTCDay() + 6) % 7] + ', ' + dLong(t).split(', ')[1]) + ', KW ' + isoWeek(t), laufBtn(), dataBtn()));
-  const hw = hinweis16(); if (hw) root.append(hw);
   if (!R.length && !W.plan && !Object.keys(store.plan).length) root.append(h('section', { class: 'panel empty' }, h('p', { text: 'Noch keine Läufe und kein Plan auf diesem Gerät.' }), h('div', { class: 'btnrow' }, h('button', { class: 'btn laufneu', type: 'button' }, 'Ersten Lauf eintragen'), h('button', { class: 'btn sec', type: 'button', onclick: () => openData() }, 'Backup laden'))));
   root.append(bahn(W, t));
   const rechts = seite(R, t);
   root.append(h('div', { class: 'hg' }, dran(W, L, t), rechts.el));
-  $('#v-heute').replaceChildren(root); rechts.zeichne();
+  const hw = hinweis16(); if (hw) root.append(hw);   // unter der Woche, damit sie oben bleibt
+  $('#v-heute').replaceChildren(...[himmel(), root].filter(Boolean)); himmelMass(); rechts.zeichne();
 }
 
 // ---- Wochenbahn: jeder Tag führt zu seinen Details ----
@@ -60,10 +61,12 @@ function bahn(W, t) {
 }
 
 // ---- Was heute dran ist ----
-function gymZeile(u) {
+function gymZeile(u, t) {
   const on = istErledigt(u), e = kurzVon(u);
-  return h('button', { class: 'gchk' + (on ? ' on' : '') + (frisch.id === u.id ? ' frisch' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), 'data-fk': 'gym-' + u.id, onclick: () => abhaken(u) },
+  const box = h('button', { class: 'gchk' + (on ? ' on' : '') + (frisch.id === u.id ? ' frisch' : ''), type: 'button', role: 'checkbox', 'aria-checked': String(on), 'data-fk': 'gym-' + u.id, onclick: () => abhaken(u) },
     h('span', { class: 'gbox' }, icon('haken')), h('span', { class: 'gl', text: e.label + (e.dur ? ' ' + e.dur : '') }), h('span', { class: 'gs', text: on ? 'erledigt' : 'abhaken' }));
+  const V = on ? [] : verweise(u.details), z = on ? null : rumpfZuletzt(u, t);   // erledigt: die Zeile wird wieder kurz
+  return V.length || z ? h('div', { class: 'gz' }, box, V.map(verweis), z) : box;
 }
 function dran(W, L, t) {
   const T = W.tage.find((x) => x.D === t), Z = T.zeilen.filter((z) => z.status !== 'frei');
@@ -81,10 +84,11 @@ function dran(W, L, t) {
     box.append(h('p', { class: 'dk', text: { geplant: 'Heute dran', entfallen: 'Heute entfallen', notiz: 'Heute' }[haupt.status] || 'Heute erledigt' }), h('div', { class: 'dh' }, zeichen(zeilenTyp(haupt)), h('h2', { id: 'h-dran', class: 'dt', text: u && !r ? u.titel || nameVon(u) : zeilenName(haupt) + (r && r.km ? ', ' + de(r.km, 2) + ' km' : '') })), aktionen(haupt, t));
     if (r) box.append(...[laufFakten(r), koerperTags(r), r.notiz ? h('p', { class: 'notiz', text: r.notiz }) : null].filter(Boolean));
     const f = fakten([!fertig && fakt('Tempo', s.pace_s ? pace(s.pace_s) + ' /km' : ''), !fertig && fakt('Kernteil', s.kern || ''), !fertig && fakt('Distanz', s.km ? de(s.km, 1) + ' km' : ''), fakt('Bedarf heute', ern ? 'ca. ' + de(ern.aktiv ? ern.ziel : ern.bedarf, 0) + ' kcal' + (ern.aktiv ? ' (Diät)' : '') : ''), fakt('Eiweiß, KH, Fett', ern ? ern.prot + ', ' + ern.carb + ', ' + ern.fat + ' g' : '')]); if (f) { f.classList.add('zwei'); box.append(f); }
+    if (!fertig) { const rz = rumpfZuletzt(u, t); if (rz) box.append(rz); }
     if (!fertig && u.details) box.append(h('div', { class: 'dabl' }, ablauf(u.details)));
     if (!fertig && u.art === 'lauf') { const z = zuletzt(u, t, 'h3'); if (z) box.append(z); }
     const rest = Z.filter((z) => z !== haupt);
-    if (rest.length) box.append(h('div', { class: 'drest' }, h('h3', { text: 'Außerdem heute' }), rest.map((z) => (z.u && ['gym', 'sonst'].includes(z.u.art) && z.status !== 'entfallen' ? gymZeile(z.u) : zeilenKnopf(z, t)))));
+    if (rest.length) box.append(h('div', { class: 'drest' }, h('h3', { text: 'Außerdem heute' }), rest.map((z) => (z.u && ['gym', 'sonst'].includes(z.u.art) && z.status !== 'entfallen' ? gymZeile(z.u, t) : zeilenKnopf(z, t)))));
   }
   const offen = W.tage.filter((x) => x.D < t).flatMap((x) => x.zeilen.filter((z) => z.status === 'offen').map((z) => [x.D, z]));
   if (offen.length) box.append(h('div', { class: 'drest' }, h('h3', { text: 'Noch offen diese Woche' }), offen.map(([D, z]) => zeilenKnopf(z, D, true))));

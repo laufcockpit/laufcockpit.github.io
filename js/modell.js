@@ -46,10 +46,11 @@ export function legeWocheAb(mo, tage, extra) {
 const kurzAuto = (p) => { p = (p || '').trim(); if (!p) return ''; if (/^(ruhe|ruhetag|frei|pause)\b/i.test(p)) return 'Frei'; if (/^(gym|krafttraining)\b/i.test(p)) return 'Gym'; return p.split(/[\s:,–-]+/)[0].slice(0, 7); };
 // „Locker 30′“ → Name und Dauer (zweite Zeile in der Wochenbahn)
 const kurzTeil = (e) => { const m = e.match(/^(.*?)\s+(\d[\d,.–-]*\s?(?:′|'|min)?)$/); return { label: m ? m[1] : e, dur: m ? m[2].replace(/\s*min$/, '′').replace(/'$/, '′') : '' }; };
+const FUSS = 'füße|füsse|fuesse|fu(?:ß|ss)(?!ball|weg|marsch|gäng)';
 const WORT = [
   ['ruhe', /^(ruhe|ruhetage?|frei|pause|kein(e|en)? (lauf|laufen|training|sport|einheit))(?![a-zäöüß])|^[—–-]$/i],
   ['notiz', /^(dienstreise|reise|urlaub|krank|erkält)/i],
-  ['gym', /^(gym|beine?|push|pull|kraft|rumpf|core|oberk|unterk|ganzk|studio|stabi)/i],
+  ['gym', new RegExp('^(gym|beine?|push|pull|kraft|rumpf|core|oberk|unterk|ganzk|studio|stabi|' + FUSS + ')', 'i')],
   ['sonst', /^(rad(?![a-zäöüß])|radfahr|radtour|radeln|bike|yoga|pilates|mobil|dehn|stretch|schwimm|wander|spazier|faszien|physio)/i],
   ['lauf', /^(locker|long|lauf|dauerlauf|schwell|berg|fartlek|fahrtspiel|intervall|tempo|progress|regenerat|easy|qualit|vo2|wettkampf|rennen|volkslauf|halbmarathon|marathon|nüchtern|grundlage|aktivier|trail|hügel|\d+\s?[x×]\s?\d)/i]
 ];
@@ -99,6 +100,9 @@ export const normText = (v) => tagText(ausText(v));
 const stand = (t) => hash(canon([t.t, t.z, t.d]));
 // Name und Dauer einer Einheit für Wochenbahn und Haken
 export const kurzVon = (u) => (u.kurz ? kurzTeil(u.kurz) : { label: kurzAuto(u.titel), dur: '' });
+// Kräftigung mit eigenem Zeichen und eigener Standarddauer: 'fuesse', 'rumpf' oder null (übriges Gym)
+const KRAFT = [['fuesse', new RegExp('^(?:gym\\s+)?(?:' + FUSS + ')', 'i')], ['rumpf', /^(?:gym\s+)?(?:rumpf|core|stabi)/i]];
+export const kraftArt = (u) => { if (u.art !== 'gym') return null; const n = (u.kurz ? kurzTeil(u.kurz).label : u.titel || '').trim(), x = KRAFT.find(([, re]) => re.test(n)); return x ? x[0] : null; };
 const nameKey = (u) => kurzVon(u).label.trim().toLowerCase();
 
 // ---- Einheiten lesen ----

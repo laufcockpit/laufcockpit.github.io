@@ -2,7 +2,7 @@
 import { isDate, parseDur } from './datum.js';
 import { buildImport, wendeAn } from './import.js';
 import { aendere, ausText, einheitenAm, entferne, falleAus, istErledigt, konfliktAm, lege, normText, runs, setzeErledigt, setzeTag, tagText, verschiebe, wochenMitPlan, wochenplan } from './modell.js';
-import { hinweise, laeufeNachTag, tagBild, ueblich, wochenBild } from './planung.js';
+import { hinweise, laeufeNachTag, ohneLinks, stuecke, tagBild, ueblich, wochenBild } from './planung.js';
 import { ernTag, langGrenze, pulsRichtung, pulsTempo, weekSummary } from './rechnen.js';
 import { CFG_KEY, KEY, load, loadCfg, loadMeta, META_KEY, rufe, save, store, Z } from './store.js';
 import { B } from './ui/bogen.js';
@@ -11,6 +11,7 @@ import { toast } from './ui/dom.js';
 import { openImport } from './ui/einfuegen.js';
 import { runSync, S, syncSoon } from './ui/geraete.js';
 import { hinweisErledigt } from './ui/heute.js';
+import { himmelStand, sonne } from './ui/himmel.js';
 import { bereich, checkDay, geh, go, neuZeichnen, R_, render } from './ui/rahmen.js';
 
 rufe.toast = toast; rufe.abgleichBald = syncSoon;
@@ -62,5 +63,5 @@ if ('launchQueue' in window) {
     else if (bereich(h) && bereich(h) !== R_.view) geh(h);
   });
 }
-window.__lc = { langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
+window.__lc = { himmelStand, sonne, ohneLinks, stuecke, langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
 { const f = document.getElementById('startfehler'); if (f) f.remove(); }   // doch noch gestartet (langsame Verbindung)

@@ -2,21 +2,22 @@
    Beim Start setzt ein kleines Skript in index.html dasselbe schon vor dem ersten Bild, damit nichts aufblitzt. */
 import { B, chipsSet, openSheet, statt } from './bogen.js';
 import { $, $$ } from './dom.js';
+import { farbeOben, HIMMEL_KEY, himmelAn } from './himmel.js';
 import { kalenderTaste } from './kalender.js';
 import { openRun } from './lauf.js';
-import { geh, VIEWS } from './rahmen.js';
+import { geh, neuZeichnen, VIEWS } from './rahmen.js';
 
 const KEY = 'laufcockpit.darstellung', geraet = window.matchMedia('(prefers-color-scheme: dark)');
 const wahl = () => { try { const v = localStorage.getItem(KEY); return ['hell', 'dunkel', 'auto'].includes(v) ? v : 'hell'; } catch (e) { return 'hell'; } };
 export function zeigeDarstellung() {
   const w = wahl(), dunkel = w === 'dunkel' || (w === 'auto' && geraet.matches);
   if (dunkel) document.documentElement.dataset.theme = 'dunkel'; else delete document.documentElement.dataset.theme;
-  $('meta[name="theme-color"]').content = dunkel ? '#1B1320' : '#F4EEEA';
-  chipsSet('darstellung', w, $('#s-data'));
+  farbeOben(); chipsSet('darstellung', w, $('#s-data')); chipsSet('himmel', himmelAn() ? 'an' : 'aus', $('#s-data'));
 }
 $$('[data-chips="darstellung"] button').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem(KEY, b.dataset.v); } catch (e) {} zeigeDarstellung(); }));
+$$('[data-chips="himmel"] button').forEach((b) => b.addEventListener('click', () => { try { localStorage.setItem(HIMMEL_KEY, b.dataset.v); } catch (e) {} zeigeDarstellung(); neuZeichnen(); }));
 geraet.addEventListener('change', zeigeDarstellung);
-window.addEventListener('storage', (e) => { if (e.key === KEY) zeigeDarstellung(); });
+window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === HIMMEL_KEY) { zeigeDarstellung(); if (e.key === HIMMEL_KEY) neuZeichnen(); } });
 
 // ---- Tastaturkürzel: nur ohne offenen Dialog und nicht beim Tippen ----
 document.addEventListener('keydown', (e) => {

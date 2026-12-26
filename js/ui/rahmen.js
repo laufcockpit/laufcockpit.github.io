@@ -8,6 +8,7 @@ import { openData } from './daten.js';
 import { $, $$, h, saveFile, toast, topbar } from './dom.js';
 import { runSync } from './geraete.js';
 import { renderHeute } from './heute.js';
+import { farbeOben } from './himmel.js';
 import { renderKalender } from './kalender.js';
 import { renderKoerper } from './koerper.js';
 import { openRun } from './lauf.js';
@@ -66,7 +67,7 @@ export function fokusZurueck(f) {
 export function render() {
   const v = R_.view, f = fokusMerken();
   document.body.classList.toggle('gesperrt', !!Z.gesperrt);
-  if (Z.gesperrt) { renderGesperrt(v); return; }
+  if (Z.gesperrt) { delete $('#v-heute').dataset.himmel; renderGesperrt(v); farbeOben(); return; }
   const R = runs();
   try {
     if (v === 'heute') renderHeute(R);
@@ -74,8 +75,8 @@ export function render() {
     else if (v === 'analyse') renderAnalyse(R);
     else if (v === 'koerper') renderKoerper(R);
     else renderZiel(R);
-  } catch (e) { console.error(e); $('#v-' + v).replaceChildren(h('div', { class: 'screen' }, h('p', { class: 'empty', text: 'Beim Anzeigen ist ein Fehler aufgetreten: ' + e.message }))); }
-  fokusZurueck(f);
+  } catch (e) { console.error(e); if (v === 'heute') delete $('#v-heute').dataset.himmel; $('#v-' + v).replaceChildren(h('div', { class: 'screen' }, h('p', { class: 'empty', text: 'Beim Anzeigen ist ein Fehler aufgetreten: ' + e.message }))); }
+  farbeOben(); fokusZurueck(f);
 }
 // Daten haben sich geändert: sofort zeichnen, außer ein Dialog verdeckt den Bereich. Die Detailspalte zeichnet sich mit.
 export function neuZeichnen() { if (B.offen && B.modal) B.stale = true; else render(); tagAuffrischen(); }

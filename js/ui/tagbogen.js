@@ -2,7 +2,7 @@
 import { addDays, de, dLong, dShort, dur, ETAG, FERSE, FTAG, isoWeek, pace, TAGN, todayIso } from '../datum.js';
 import { einheitenAm, heimRoh, heimTag, istErledigt, konfliktAm, kurzVon, loeseKonflikt, runs, setzeErledigt } from '../modell.js';
 import { cleanBeschwerden, ernTag } from '../rechnen.js';
-import { laeufeNachTag, laufVorlage, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zuletztGleich } from '../planung.js';
+import { laeufeNachTag, laufVorlage, stuecke, stunden, tagBild, ueblich, wochenBild, zeilenName, zeilenTyp, zeilenZahl, zuletztGleich, zuletztRumpf } from '../planung.js';
 import { save, store } from '../store.js';
 import { B, openSheet, statt } from './bogen.js';
 import { openBericht } from './bericht.js';
@@ -41,10 +41,14 @@ export const fakt = (k, v) => (v ? h('div', null, h('dt', { text: k }), h('dd', 
 export const fakten = (X) => { const Y = X.filter(Boolean); return Y.length ? h('dl', { class: 'fakten' }, Y) : null; };
 const knopf = (txt, ic, fn, cls) => h('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick: fn }, ic ? icon(ic) : null, txt);
 const minText = (u) => { if (!u) return ''; const d = kurzVon(u).dur; if (d) return d.replace(/′$/, ' min'); const m = u.soll && u.soll.min; return m ? de(m, m % 1 ? 1 : 0) + ' min' : ''; };
-// Ablauf: Zeilen mit Strich oder Punkt werden zur Liste
+// Link aus den Details, öffnet außerhalb der App (Video in der YouTube-App oder im Browser)
+export const verweis = (x) => h('a', { class: 'verweis', href: x.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': (x.video ? 'Video öffnen: ' : 'Link öffnen: ') + x.name }, icon(x.video ? 'play' : 'pfeil'), h('span', { text: x.name }));
+export const rumpfZuletzt = (u, D) => { const z = zuletztRumpf(u, D); return z ? h('p', { class: 'hint rz', text: 'Zuletzt am ' + dShort(z.datum) + ': ' + z.name }) : null; };
+// Ablauf: Zeilen mit Strich oder Punkt werden zur Liste, Links antippbar
 export function ablauf(text) {
   const box = h('div', { class: 'ablauf' }); let ul = null;
-  String(text).split('\n').forEach((z) => { const m = z.match(/^\s*[-•–*]\s+(.*)$/); if (m) { if (!ul) { ul = h('ul'); box.append(ul); } ul.append(h('li', { text: m[1] })); } else { ul = null; if (z.trim()) box.append(h('p', { text: z.trim() })); } });
+  const inhalt = (t) => stuecke(t).map((x) => (x.url ? verweis(x) : x.text));
+  String(text).split('\n').forEach((z) => { const m = z.match(/^\s*[-•–*]\s+(.*)$/); if (m && /https?:|www\.|youtu/i.test(m[1]) && stuecke(m[1])[0].url) { ul = null; box.append(...inhalt(m[1]).map((x) => (x.nodeType ? x : h('p', { text: x })))); } else if (m) { if (!ul) { ul = h('ul'); box.append(ul); } ul.append(h('li', null, inhalt(m[1]))); } else { ul = null; if (z.trim()) box.append(...inhalt(z).map((x) => (x.nodeType ? x : h('p', { text: x })))); } });
   return box;
 }
 export function laufFakten(r, rest) {   // rest: ohne das, was schon im Vergleich mit dem Plan steht
@@ -88,7 +92,7 @@ export function zuletzt(u, D, kopf = 'h4') {
 }
 function einheitTeil(z, D) {
   const u = z.u, r = z.r, t = todayIso(), s = (u && u.soll) || {}, ern = ernTag(D), name = zeilenName(z), titel = u && u.titel && u.titel !== name ? u.titel : '';
-  const box = h('section', { class: 'eteil' }, h('div', { class: 'ek1' }, zeichen(zeilenTyp(z)), h('h3', { text: name })), h('p', { class: 'est', text: STATUS(z, D, t) }), titel ? h('p', { class: 'eti', text: titel }) : null);
+  const box = h('section', { class: 'eteil' }, h('div', { class: 'ek1' }, zeichen(zeilenTyp(z)), h('h3', { text: name })), h('p', { class: 'est', text: STATUS(z, D, t) }), titel ? h('p', { class: 'eti', text: titel }) : null, u && z.status !== 'entfallen' ? rumpfZuletzt(u, D) : null);
   box.append(aktionen(z, D));
   const v = u && r ? vergleich(u, r) : null; if (v) box.append(v);
   if (r) box.append(...[laufFakten(r, !!v), koerperTags(r), r.notiz ? h('p', { class: 'notiz', text: r.notiz }) : null].filter(Boolean));
