@@ -10,6 +10,8 @@ import { $, h, icon, tag, toast, zeichen } from './dom.js';
 import { openImport } from './einfuegen.js';
 import { GRUENDE, openEinheit, openMove, setzeAusfall } from './einheit.js';
 import { openRun } from './lauf.js';
+import { bandOffen, openBand } from './laufmodus.js';
+import { cleanAblauf } from '../ablauf.js';
 import { openPlan } from './plan.js';
 import { checkDay, neuZeichnen, R_ } from './rahmen.js';
 
@@ -80,7 +82,8 @@ export function aktionen(z, D) {
   if (z.r) return h('div', { class: 'akt' }, knopf('Lauf bearbeiten', 'edit', () => openRun(z.r.id), 'sec'));
   if (z.status === 'erledigt') return h('div', { class: 'akt' }, knopf('Haken entfernen', null, () => abhaken(u), 'sec'));
   if (z.status === 'entfallen') { aus.append(...[u.grund ? knopf('Doch nicht entfallen', null, () => setzeAusfall(u, D, null), 'sec') : null, stift()].filter(Boolean)); return aus; }
-  if (u.art === 'lauf' && D <= t) aus.append(knopf(D < t ? 'Lauf nachtragen' : 'Diesen Lauf eintragen', 'plus', () => openRun(null, laufVorlage(u, D))));
+  const band = u.art === 'lauf' && (D >= t || bandOffen(u.id)) && cleanAblauf(u.ablauf); if (band) aus.append(knopf(bandOffen(u.id) ? 'Lauf vom Band übernehmen' : D > t ? 'Laufmodus ansehen' : 'Laufmodus starten', bandOffen(u.id) ? 'plus' : 'los', () => openBand(u, laufVorlage(u, D)), D > t ? 'sec' : null));
+  if (u.art === 'lauf' && D <= t) aus.append(knopf(D < t ? 'Lauf nachtragen' : 'Diesen Lauf eintragen', 'plus', () => openRun(null, laufVorlage(u, D)), band ? 'sec' : null));
   if ((u.art === 'gym' || u.art === 'sonst') && D <= t) aus.append(knopf('Abhaken', 'haken', () => abhaken(u)));
   if (!['ruhe', 'notiz'].includes(u.art)) zwei.append(schieb());
   zwei.append(stift()); aus.append(zwei);

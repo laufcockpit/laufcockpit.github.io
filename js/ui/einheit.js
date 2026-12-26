@@ -100,6 +100,7 @@ f.addEventListener('submit', (e) => {
   const v = cleanEinheiten([{ art, typ, titel: titel.replace(/ \+ /g, ', '), kurz, details: dNeu ? $('#u-details').value.trim() : '', soll }])[0];
   if (!v) { err.textContent = 'Diese Einheit ließ sich nicht speichern.'; return; }
   if (min == null && v.soll && mNeu) delete v.soll.min;
+  if (u && u.ablauf && art === 'lauf' && !mNeu && !(tNeu && zahl(titel) !== zahl(u.titel))) v.ablauf = u.ablauf;   // Blöcke für den Laufmodus, solange der Umfang gleich bleibt
   if (!dNeu && u.details) v.details = u.details; if (!tNeu && u.titel) v.titel = u.titel;   // Unberührtes nie kürzen
   const rueck = u ? aendere(u.id, D, v) : lege(D, v);
   closeSheet($('#s-einheit'), true, true);

@@ -1,4 +1,5 @@
 /* Import-Code und Backup prüfen, mit dem Stand vergleichen, übernehmen. Ohne Oberfläche. */
+import { cleanAblauf, flach, summe } from './ablauf.js';
 import { canon } from './abgleich.js';
 import { addDays, DAUER_MAX, de, dShort, isDate, isObj, monday, PACE_MAX, PACE_MIN, TAGE, TAGN, todayIso, TYPN } from './datum.js';
 import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
@@ -45,9 +46,9 @@ export const freeRunId = (datum, belegt) => { let id = datum, n = 2; while (stor
 // Stand eines Ziels zum Zeitpunkt der Vorschau (hat sich seitdem etwas geändert?)
 const wochenStand = (mo) => canon(TAGE.map((k, i) => einheitenAm(addDays(mo, i))));
 const standVon = (it) => (it.kind === 'plan' ? wochenStand(it.id) : canon(store[it.g][it.id]));
-// Einheiten aus einem Code: [{ art, typ, titel, kurz, details, soll: { min, km, pace_s, kern } }], höchstens sechs je Tag
+// Einheiten aus einem Code: [{ art, typ, titel, kurz, details, soll: { min, km, pace_s, kern }, ablauf }], höchstens sechs je Tag. ablauf: Blöcke für den Laufmodus, siehe ablauf.js
 const ARTEN = ['lauf', 'gym', 'ruhe', 'sonst', 'notiz'], SOLL = { min: [1, 1440], km: [0.1, 300], pace_s: [PACE_MIN, PACE_MAX] };
-export function cleanEinheiten(a) {
+export function cleanEinheiten(a, faul) {   // faul: Liste, in die Titel mit unlesbarem Ablauf kommen
   const tx = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
   return a.filter(isObj).slice(0, 6).map((x) => {
     let titel = tx(x.titel, 80).replace(/ \+ /g, ', '), kurz = tx(x.kurz, 40).replace(/\s*[+/]\s*/g, ' ').trim(); const details = tx(x.details, 1500); if (!titel && !kurz) return null;
@@ -57,7 +58,10 @@ export function cleanEinheiten(a) {
     if (e.art === 'lauf') e.typ = TYPOK.includes(x.typ) ? x.typ : lies.typ || 'Locker';
     if (titel) e.titel = titel; if (kurz) e.kurz = kurz; if (details) e.details = details;
     if (isObj(x.soll)) { Object.entries(SOLL).forEach(([k, [lo, hi]]) => { const n = +x.soll[k]; if (x.soll[k] != null && n >= lo && n <= hi) soll[k] = n; }); if (tx(x.soll.kern, 200)) soll.kern = tx(x.soll.kern, 200); }
+    const abl = e.art === 'lauf' && x.ablauf != null ? cleanAblauf(x.ablauf) : null;
+    if (abl) e.ablauf = abl; else if (x.ablauf != null && faul) faul.push(titel || kurz);
     if (soll.min == null && lies.soll) soll.min = lies.soll.min;
+    if (soll.min == null && abl) soll.min = Math.round(summe(flach(abl)) / 60);
     if (Object.keys(soll).length) e.soll = soll;
     if (lies.status) e.status = lies.status;
     return e;
@@ -129,7 +133,8 @@ export function buildImport(d, backup) {
     if (!isDate(key) || !isObj(v)) { skip.push('Wochenplan „' + key.slice(0, 20) + '“: ungültiges Datum oder Inhalt'); return; }
     const it = woche(monday(key)), tx = (f, k, n) => (isObj(v[f]) && typeof v[f][k] === 'string' ? v[f][k].trim().slice(0, n) : '');
     TAGE.forEach((k, i) => {
-      const D = addDays(it.id, i), alt = textAm(D), eigen = eigenAm(D), E = isObj(v.einheiten) && Array.isArray(v.einheiten[k]) ? cleanEinheiten(v.einheiten[k]) : null;
+      const D = addDays(it.id, i), alt = textAm(D), eigen = eigenAm(D), faul = [], E = isObj(v.einheiten) && Array.isArray(v.einheiten[k]) ? cleanEinheiten(v.einheiten[k], faul) : null;
+      faul.forEach((n) => skip.push(it.label + ', ' + TAGN[i] + ', ' + n + ': Ablauf für den Laufmodus nicht lesbar, der Rest wird übernommen'));
       if (E && E.length) {   // neue Form: je Einheit Titel, Details und Zielwerte
         const neu = tagText(E), nurSoll = dayEq(alt, neu) && inhalt(einheitenAm(D)) !== inhalt(E), art = nurSoll ? 'ersetzt' : artVon(alt, neu, eigen);
         dazu(it, { k, i, alt, neu, art, fort: fort(D), eigen, nurSoll, setze: { einheiten: E }, wahl: art === 'ersetzt' && eigen ? null : 'code' }); return;

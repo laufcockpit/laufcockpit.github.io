@@ -44,7 +44,10 @@ function oeffne(id, vor) {
   $('#dl-strecken').replaceChildren(...Array.from(new Set(Object.values(store.laeufe).map((x) => x && x.strecke).filter(Boolean))).map((n) => h('option', { value: n })));
   const del = $('#r-del'); del.hidden = !r; del.dataset.armed = ''; del.lastChild.textContent = 'Löschen';
   $('#r-err').textContent = '';
-  syncQ(); runHint(); setBasis($('#s-run'));
+  syncQ(); setBasis($('#s-run'));
+  // Vom Laufmodus vorausgefüllt: nach dem Merken des Ausgangsstands, damit die App vor dem Verwerfen fragt
+  if (vorlage) { if (p.km) $('#r-km').value = de(p.km, 2); if (p.dauer_s) $('#r-dauer').value = dur(p.dauer_s); if (p.kern_pace_s) $('#r-kernpace').value = pace(p.kern_pace_s); if (p.notiz) $('#r-notiz').value = p.notiz; }
+  runHint();
   openSheet($('#s-run'));
 }
 export const hintTxt = (sec, km) => (sec && km ? 'Gelesen als ' + dur(sec) + ', das sind ' + pace(sec / km) + ' /km' : '');
@@ -104,6 +107,7 @@ fr.addEventListener('submit', (e) => {
   let mit = '', rueck = null; const abstand = vorlage && vorlage.planTag ? Math.abs(+parse(doc.datum) - +parse(vorlage.planTag)) / DAY : 0;
   if (abstand && abstand <= 3 && vorlage.planId && einheitenAm(vorlage.planTag).some((u) => u.id === vorlage.planId) && !einheitenAm(doc.datum).some((u) => u.art === 'lauf' && u.status !== 'entfallen')) { rueck = verschiebe(vorlage.planId, vorlage.planTag, doc.datum); mit = '. Die geplante Einheit steht jetzt auch am ' + kurzTag(doc.datum); }
   if (!save()) { if (alt) store.laeufe[id] = alt; else delete store.laeufe[id]; if (rueck) rueck(); Z.rev++; return; }   // Speicher voll: nichts halb übernehmen
+  if (vorlage && vorlage.gespeichert) vorlage.gespeichert();
   const neuer = !editRun; closeSheet($('#s-run'), spalteFrei(), spalteFrei());
   toast((neuer ? 'Lauf eingetragen' : 'Lauf gespeichert') + mit, rueck ? { text: 'Einheit zurück', fn: () => { if (rueck()) { save(); neuZeichnen(); } } } : null);
   neuZeichnen(); if (spalteFrei()) openDetail(id);

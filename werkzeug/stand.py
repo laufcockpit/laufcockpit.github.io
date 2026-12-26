@@ -7,7 +7,7 @@ alt = open('index.html', encoding='utf-8').read(); neu = re.sub(r'(?:<link rel="
 v = re.search(r"APP_VERSION = '(\d+)", open('js/datum.js', encoding='utf-8').read()).group(1)
 pruef = '--pruefen' in sys.argv
 if neu != alt and not pruef: open('index.html', 'w', encoding='utf-8').write(neu)
-D = ['index.html', 'app.css', 'manifest.webmanifest'] + sorted(glob.glob('fonts/*.woff2')) + sorted(glob.glob('icons/*.png')) + mods
+D = ['index.html', 'app.css', 'manifest.webmanifest'] + sorted(glob.glob('fonts/*.woff2')) + sorted(glob.glob('icons/*.png')) + sorted(glob.glob('ton/*.mp3')) + mods
 summe = lambda f: hashlib.sha256(neu.encode() if f == 'index.html' else open(f, 'rb').read()).hexdigest()[:16]
 s = open('sw.js', encoding='utf-8').read()
 t = re.sub(r"const CACHE = '[^']*';\nconst SHELL = \{.*?\n\};", lambda m: f"const CACHE = 'laufcockpit-v{v}';\nconst SHELL = {{\n" + ',\n'.join(f"  '{f}': '{summe(f)}'" for f in D) + '\n};', s, flags=re.S)

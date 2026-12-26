@@ -12,6 +12,9 @@ import { openImport } from './ui/einfuegen.js';
 import { runSync, S, syncSoon } from './ui/geraete.js';
 import { hinweisErledigt } from './ui/heute.js';
 import { himmelStand, sonne } from './ui/himmel.js';
+import { ansagen, cleanAblauf, ergebnis, flach } from './ablauf.js';
+import { gespielt, STIMME } from './ui/ansage.js';
+import { bandTest, bandWeiter } from './ui/laufmodus.js';
 import { bereich, checkDay, geh, go, neuZeichnen, R_, render } from './ui/rahmen.js';
 
 rufe.toast = toast; rufe.abgleichBald = syncSoon;
@@ -36,6 +39,7 @@ if (hash.startsWith('import=')) {
   go('heute');
   setTimeout(() => openImport(code), 60);
 } else go(hash || 'heute');
+bandWeiter();   // ein laufender oder noch nicht eingetragener Lauf vom Band
 if (Z.cfg) syncSoon(600);
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if (v.startsWith('import=')) { const code = entpackt(v.slice(7)); history.replaceState(null, '', '#' + R_.view); openImport(code); } else if (bereich(v) && bereich(v) !== R_.view) go(v); });
 
@@ -63,5 +67,5 @@ if ('launchQueue' in window) {
     else if (bereich(h) && bereich(h) !== R_.view) geh(h);
   });
 }
-window.__lc = { himmelStand, sonne, ohneLinks, stuecke, langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
+window.__lc = { ansagen, cleanAblauf, ergebnis, flach, gespielt, STIMME, band: bandTest, himmelStand, sonne, ohneLinks, stuecke, langGrenze, pulsRichtung, pulsTempo, aendere, entferne, falleAus, lege, setzeErledigt, verschiebe, hinweise, laeufeNachTag, tagBild, ueblich, wochenBild, store, parseDur, isDate, checkDay, buildImport, wendeAn, get gesperrt() { return Z.gesperrt; }, runs, wochenplan, einheitenAm, ausText, normText, tagText, ernTag, setzeTag, konfliktAm, istErledigt, wochenMitPlan, save, render, weekSummary, syncNow: () => runSync(true), Z, get meta() { return Z.meta; }, S };
 { const f = document.getElementById('startfehler'); if (f) f.remove(); }   // doch noch gestartet (langsame Verbindung)

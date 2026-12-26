@@ -4,6 +4,9 @@ import { $, $$, h, motion } from './dom.js';
 import { fokusMerken, fokusZurueck, render } from './rahmen.js';
 
 export const B = { offen: null, modal: true, stale: false, danach: null };   // offener Bogen; stale: danach neu zeichnen; danach: einmalig nach dem Schließen
+// Bögen, die sich nicht einfach schließen lassen (laufender Laufmodus): d → { haelt(), frage() }
+export const wache = new Map();
+const haelt = (d) => { const w = d && wache.get(d); return !!(w && w.haelt()); };
 const weit = window.matchMedia('(min-width:1200px)');
 export const spalteFrei = () => weit.matches;
 const alsSpalte = (d) => weit.matches && d.classList.contains('spalte');
@@ -60,12 +63,14 @@ export function ask(d, text, acts) {
 }
 // Schließen mit Rückfrage
 export function tryClose(d) {
+  if (haelt(d)) { wache.get(d).frage(); return; }
   if (!isDirty(d)) { closeSheet(d); return; }
   ask(d, FRAGE, [['Weiter bearbeiten', 'sec'], ['Verwerfen', 'danger', () => closeSheet(d)]]);
 }
 // Etwas anderes tun, während ein Bogen offen ist (anderer Tag, anderer Bereich, Import): erst nach ungespeicherten Eingaben fragen
 export function statt(then) {
   const d = B.offen;
+  if (haelt(d)) { wache.get(d).frage(); return; }
   if (!d || !isDirty(d)) { then(); return; }
   ask(d, FRAGE, [['Weiter bearbeiten', 'sec'], ['Verwerfen', 'danger', () => { basis.delete(d); then(); }]]);
 }
@@ -73,7 +78,7 @@ export function statt(then) {
 export function zurueckImBogen() {
   const selbst = zurueck; zurueck = false;
   const d = B.offen; if (!d) return selbst;
-  if (isDirty(d)) { history.pushState({ ...(history.state || {}), sheet: d.id }, '', location.hash); tryClose(d); } else closeSheet(d, true);
+  if (isDirty(d) || haelt(d)) { history.pushState({ ...(history.state || {}), sheet: d.id }, '', location.hash); tryClose(d); } else closeSheet(d, true);
   return true;
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && B.offen && !B.modal) { e.preventDefault(); if ($('.ask', B.offen)) return; tryClose(B.offen); } });
@@ -84,7 +89,7 @@ $$('dialog.sheet').forEach((d) => {
   let unten = false;   // nur schließen, wenn der Klick auch außerhalb begonnen hat (nicht beim Markieren von Text)
   d.addEventListener('cancel', (e) => { if (e.target !== d) return; e.preventDefault(); tryClose(d); });
   // Der Browser darf beim zweiten Esc/Zurück ohne Rückfrage schließen: dann mit den Eingaben wieder öffnen
-  d.addEventListener('close', () => { if (B.offen !== d || d.open) return; if (isDirty(d)) { d.showModal(); tryClose(d); } else { B.offen = null; unask(d); if (!zurueck && history.state && history.state.sheet) { zurueck = true; history.back(); } fertig(); } });
+  d.addEventListener('close', () => { if (B.offen !== d || d.open) return; if (isDirty(d) || haelt(d)) { d.showModal(); tryClose(d); } else { B.offen = null; unask(d); if (!zurueck && history.state && history.state.sheet) { zurueck = true; history.back(); } fertig(); } });
   d.addEventListener('pointerdown', (e) => { unten = e.target === d; });
   d.addEventListener('click', (e) => { if (e.target === d && unten) tryClose(d); });
   $$('[data-close]', d).forEach((b) => b.addEventListener('click', () => tryClose(d)));

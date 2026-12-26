@@ -3,7 +3,7 @@
    Eine geplante Einheit ist ein eigener Eintrag einst['u-<Datum>-…'], damit zwei Geräte verschiedene Tage und
    Einheiten ändern können, ohne sich zu überschreiben:
    { v: 2, datum, pos, art: lauf|gym|ruhe|sonst|notiz, typ: Locker|Long|Qualität|Wettkampf (nur Lauf), titel, kurz, details,
-     soll: { min, km, pace_s, kern }, status: entfallen, grund, laufId, weg, eigen, satz, hk, q: { tag, stand } }
+     soll: { min, km, pace_s, kern }, ablauf (Blöcke für den Laufmodus, siehe ablauf.js), status: entfallen, grund, laufId, weg, eigen, satz, hk, q: { tag, stand } }
    Leere Felder fehlen. grund: nur bei von Hand gesetztem Ausfall (auch 'ohne'), sonst kommt der Status aus dem Text.
    Verschoben heißt: datum weicht von q.tag ab. q.tag bleibt stehen, daran hängen Haken und Herkunft.
    hk: eigene Nummer für den Haken, wenn am selben Plantag eine gleichnamige, verschobene Einheit existiert. weg: gelöscht. eigen: von Hand geändert. satz: Zeitpunkt des Import-Codes.
@@ -184,7 +184,7 @@ export function setzeErledigt(u, an) {
 }
 
 // ---- Einheiten schreiben (danach save() aufrufen) ----
-const INHALT = ['art', 'typ', 'titel', 'kurz', 'details', 'soll'];
+const INHALT = ['art', 'typ', 'titel', 'kurz', 'details', 'soll', 'ablauf'];
 // voll: auch Ausfall und Herkunft vergleichen (Backup)
 export const inhalt = (U, voll) => canon(U.map((u) => (voll ? INHALT.concat('status', 'grund') : INHALT).reduce((o, k) => { if (u[k] != null) o[k] = u[k]; return o; }, {})));
 const schlank = (u) => { const o = { ...u }; delete o.id; delete o.ausPlan; Object.keys(o).forEach((k) => { if (o[k] == null || o[k] === '') delete o[k]; }); return o; };
@@ -248,7 +248,7 @@ export function setzeTag(D, v, o = {}) {
       neu.forEach((u) => { const a = vorher.get(u.id); if (!a || a.kurz !== u.kurz || (!a.kurz && a.titel !== u.titel)) return;
         // Gleicher Bahn-Text: Art und Zielwerte bleiben; aus dem Titel zählt nur, was dort neu steht
         const zahl = (x) => (String(x || '').match(/\d+/g) || []).join(), soll = a.titel === u.titel ? a.soll : { ...(a.soll || {}), ...(u.soll || {}) };
-        if (soll && a.titel !== u.titel && zahl(a.titel) !== zahl(u.titel)) delete soll.kern;
+        if (a.titel === u.titel || zahl(a.titel) === zahl(u.titel)) { if (a.ablauf) u.ablauf = a.ablauf; } else if (soll) delete soll.kern;   // anderer Umfang im Titel: Kernteil und Blöcke passen nicht mehr
         ['art', 'typ', 'laufId'].forEach((k) => { if (a[k] == null) delete u[k]; else u[k] = a[k]; }); if (soll && Object.keys(soll).length) u.soll = soll; else delete u.soll; });
     }
     // Details: von hinten bleibt jede Einheit bei ihrem Text, solange er unverändert dasteht, der Rest gehört zur ersten
