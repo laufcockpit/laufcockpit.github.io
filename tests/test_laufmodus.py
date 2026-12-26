@@ -67,6 +67,18 @@ def ton_und_schalter(br):
     a = mit(br); p = a.p; a.zu(); p.click('#nav-daten'); a.ruhe(); p.click('#m-probe'); a.ruhe(); n = p.evaluate('Object.keys(__lc.STIMME).length'); gl(p.locator('#s-band >> text=Signal und Stimme').count(), 1 if n else 0)
     p.click('text=Bleibt gleich'); p.click('text=Ton ausprobieren'); p.wait_for_timeout(150); gl(p.evaluate('__lc.gespielt'), ['schneller']); fertig(a)
 @test
+def aufnahmen_vollstaendig_und_kurz(br):
+    # Zu jeder Zahl in STIMME gehört genau eine Datei, jede lässt sich abspielen, und Signal plus Aufnahme bleibt unter fünf Sekunden (sonst stoppt Android die Musik)
+    a = mit(br); p = a.p; los(a)
+    while not p.evaluate('__lc.gespielt.length'): p.wait_for_timeout(50)   # erst die Startansage zu Ende laden lassen
+    soll = p.evaluate('__lc.STIMME'); da = sorted(f for f in os.listdir(os.path.join(ROOT, 'ton')) if f.endswith('.mp3')); gl(da, sorted(f'{k}-{i}.mp3' for k, n in soll.items() for i in range(1, n + 1)))
+    for musik in ('leiser', 'gleich'):
+        X = p.evaluate("""async (musik) => { const m = await import('/js/ui/ansage.js'), z = Math.random, X = []; m.setzeTon({ art: 'signal', musik }); const S = {}; for (const k of Object.keys(m.STIMME)) { await m.spiele(k); S[k] = k === 'einwurf' ? 0 : m.laenge; }
+            m.setzeTon({ art: 'stimme' }); for (const [k, n] of Object.entries(m.STIMME)) for (let i = 1; i <= n; i++) { localStorage.removeItem('laufcockpit.ansagen'); Math.random = () => (i - .5) / n; const ok = await m.spiele(k); X.push([k + '-' + i, JSON.parse(localStorage.getItem('laufcockpit.ansagen'))[k][0] === i && ok, m.laenge, m.laenge - S[k]]); } Math.random = z; return X; }""", musik)
+        gl(len(X), len(da)); gl([x for x in X if not x[1] or not x[2] < 4.99 or x[3] < 1.5], [])
+    # Kein Spruch kommt direkt noch einmal
+    gl(p.evaluate("""async () => { const m = await import('/js/ui/ansage.js'); localStorage.removeItem('laufcockpit.ansagen'); let alt = 0, doppelt = 0; for (let i = 0; i < 30; i++) { await m.spiele('schneller'); const x = JSON.parse(localStorage.getItem('laufcockpit.ansagen')).schneller.at(-1); if (x === alt) doppelt++; alt = x; } return doppelt; }"""), 0); fertig(a)
+@test
 def probelauf_hinterlaesst_nichts(br):
     a = mit(br); p = a.p; vorher = a.st(); a.zu(); p.click('#nav-daten'); a.ruhe(); p.click('#m-probe'); a.ruhe(); p.click('.lm-bstart .voll'); vor(a, 170); assert 'Geschafft' in p.inner_text('#band-t'); p.click('.lm-bstart .voll'); a.ruhe(); gl((a.st(), band(a), p.locator('#s-band[open]').count()), (vorher, None, 0)); fertig(a)
 @test

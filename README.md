@@ -7,7 +7,7 @@ Persönliche Trainings-App für den Halbmarathon. Installierbare Web-App (PWA), 
 - **Woche an Claude:** Zusammenfassung der aktuellen und der Vorwoche in die Zwischenablage.
 - **Backup:** Export und Import als JSON-Datei.
 - **Himmel über der Bahn:** Der Kopf von Heute folgt der Tageszeit (`js/ui/himmel.js`), ohne Standortabfrage, abschaltbar unter Daten.
-- **Laufmodus fürs Band:** Vollbild mit Restzeit, Tempo, Steigung und nächstem Block für Einheiten mit `ablauf` (Format in `js/ablauf.js`), mit Signaltönen und auf Wunsch gesprochenen Ansagen (`js/ui/ansage.js`, Aufnahmen in `ton/`).
+- **Laufmodus fürs Band:** Vollbild mit Restzeit, Tempo, Steigung und nächstem Block für Einheiten mit `ablauf` (Format in `js/ablauf.js`), mit Signaltönen und auf Wunsch gesprochenen Ansagen (`js/ui/ansage.js`, Aufnahmen in `ton/`, computererzeugte Stimme von ElevenLabs).
 
 Aufbau (native ES-Module, kein Build): `js/datum.js` Grundlagen, `js/store.js` Speicher, `js/modell.js` Datenmodell (Beschreibung am Dateianfang), `js/planung.js` Plan und Läufe zusammenführen, `js/rechnen.js` Auswertung, `js/import.js` Import und Backup, `js/abgleich.js` Verschlüsselung und Zusammenführen, `js/ui/` Oberfläche, `js/app.js` Start. Schriften liegen in `fonts/` (SIL Open Font License).
 

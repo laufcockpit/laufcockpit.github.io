@@ -1,8 +1,9 @@
 /* Ton im Laufmodus: kurze Signale, dahinter auf Wunsch eine gesprochene Ansage. Alles unter fünf Sekunden und lokal erzeugt oder aus der App.
    Zwei Wege neben laufender Musik: „leiser“ spielt über ein <audio>-Element (Android senkt fremde Musik für kurze Töne ab),
    „gleich“ mischt über Web Audio dazu, ohne andere Apps zu berühren. Klappt der erste nicht, springt der zweite ein.
-   Aufnahmen liegen als ton/<art>-<nr>.mp3, STIMME sagt, wie viele es je Art gibt. Ohne Aufnahmen gibt es nur die Signale. */
-export const STIMME = {};
+   Aufnahmen liegen als ton/<art>-<nr>.mp3, STIMME sagt, wie viele es je Art gibt. Ohne Aufnahmen gibt es nur die Signale.
+   Signal, Lücke und Aufnahme bleiben zusammen unter fünf Sekunden, längere Töne hält Android für Musik und stoppt die fremde. Die Stimme ist computererzeugt (ElevenLabs). */
+export const STIMME = { start: 5, schneller: 10, langsamer: 10, letzter: 4, auslaufen: 4, halbzeit: 5, dreissig: 8, ende: 6, einwurf: 14 };
 export const TON_KEY = 'laufcockpit.ton', ALT_KEY = 'laufcockpit.ansagen';
 export const stimmeDa = () => Object.keys(STIMME).length > 0;
 const lies = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }, leg = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
@@ -47,16 +48,17 @@ function waehle(art) {
   L[art] = alt.concat(i); leg(ALT_KEY, L); return art + '-' + i;
 }
 function mische(a) { const b = ctx.createBuffer(1, a.length, RATE), q = ctx.createBufferSource(); b.copyToChannel(a, 0); q.buffer = b; q.connect(ctx.destination); q.start(); }
+export let laenge = 0;   // Dauer des letzten Tons in Sekunden
 export const gespielt = [];   // letzte Töne, für Tests und die Anzeige beim Ausprobieren
 export async function spiele(art) {
   const w = tonWahl(); if (w.art === 'aus' || !el) return false;
   let a = signal(art);
   if (w.art === 'stimme' && ctx && art !== 'wechsel') {
     const name = waehle(art);
-    if (name) try { const s = await hole(name), g = Math.round(.12 * RATE), alles = new Float32Array(a.length + g + s.length); alles.set(a); alles.set(s, a.length + g); a = alles; } catch (e) {}   // Aufnahme fehlt: Das Signal allein sagt genug
+    if (name) try { const s = await hole(name), g = Math.round(Math.max(.04, Math.min(.12, 4.95 - (a.length + s.length) / RATE)) * RATE), alles = new Float32Array(a.length + g + s.length); alles.set(a); alles.set(s, a.length + g); a = alles; } catch (e) {}   // Aufnahme fehlt: Das Signal allein sagt genug
   } else if (art === 'einwurf') return false;
   if (art === 'einwurf' && !STIMME.einwurf) return false;
-  gespielt.push(art); if (gespielt.length > 40) gespielt.shift();
+  gespielt.push(art); laenge = a.length / RATE; if (gespielt.length > 40) gespielt.shift();
   if (w.musik === 'leiser') try { if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(wav(a)); el.src = url; await el.play(); return true; } catch (e) {}
   if (ctx) try { if (ctx.state !== 'running') await ctx.resume(); mische(a); return true; } catch (e) {}
   return false;
