@@ -1,10 +1,10 @@
 /* Lauf-Cockpit Service Worker. Die App-Dateien einer Version gehören zusammen: Eine neue Version wird erst vollständig geladen und
    geprüft (SHA-256 je Datei), dann ersetzt sie die alte im Ganzen. Bricht die Verbindung mitten im Update ab, bleibt die alte Version.
    CACHE und SHELL schreibt werkzeug/stand.py, nicht von Hand ändern. */
-const CACHE = 'laufcockpit-v25';
+const CACHE = 'laufcockpit-v26';
 const SHELL = {
-  'index.html': 'c19bf350e6d25e96',
-  'app.css': '7fa8b5f8904f2cca',
+  'index.html': '71e878b3c47e0d16',
+  'app.css': '7adcff51ea37058c',
   'manifest.webmanifest': 'a91ea99a5c92d833',
   'fonts/barlow-condensed-600.woff2': '215a93c696f44203',
   'fonts/barlow-condensed-700.woff2': '3787a5a419171630',
@@ -82,14 +82,15 @@ const SHELL = {
   'js/abgleich.js': 'ed4a894242885783',
   'js/ablauf.js': '0bbb375eb34093bf',
   'js/app.js': '2fc29a3f6973d93f',
-  'js/datum.js': '0ba8449906334b67',
-  'js/import.js': '42c09c58ef63d8ea',
+  'js/datum.js': '056b2533e22e8154',
+  'js/import.js': '612d723ce2504f7c',
   'js/modell.js': 'b78803a7c6ab1ed4',
   'js/planung.js': '03f401e2e0d3cd59',
-  'js/rechnen.js': '8f4d843676ed92b5',
+  'js/rechnen.js': '6474b63bc229adf5',
+  'js/schuhe.js': '6a7a119bcd234bb0',
   'js/store.js': 'a23dd603ac6c5b00',
   'js/ui/ansage.js': 'dade840fe44a54c9',
-  'js/ui/auswertung.js': '17bd885a527e202c',
+  'js/ui/auswertung.js': '30390611dd5fb753',
   'js/ui/bericht.js': '369d91b955ed0e1d',
   'js/ui/bogen.js': '008da10d7eb900fb',
   'js/ui/darstellung.js': 'faffff589a2bd671',
@@ -103,12 +104,13 @@ const SHELL = {
   'js/ui/himmel.js': 'fcab53f0c2fb2e41',
   'js/ui/kalender.js': '605b424c47c22429',
   'js/ui/koerper.js': '084d58997375278c',
-  'js/ui/lauf.js': 'ade9c8e89e4e0e38',
+  'js/ui/lauf.js': 'c42b26f62bd811ba',
   'js/ui/laufmodus.js': '53bd6880ad1d1995',
   'js/ui/plan.js': '42a808652abede99',
   'js/ui/puls.js': 'f03bf140e41f155a',
   'js/ui/rahmen.js': 'f31d5257056ab3a3',
-  'js/ui/tagbogen.js': 'b873965c63ac1860',
+  'js/ui/schuhe.js': 'f4d8fe5d73c216ac',
+  'js/ui/tagbogen.js': 'cff311c95181a808',
   'js/ui/weg.js': '2a1e13c58c44799c',
   'js/ui/ziel.js': 'f86d2bdf5fa223b8'
 };

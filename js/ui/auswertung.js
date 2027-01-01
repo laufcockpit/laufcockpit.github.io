@@ -8,6 +8,8 @@ import { $, breit, h, measure, motion, s, tag, topbar, zeichen } from './dom.js'
 import { runRow } from './lauf.js';
 import { chartPuls } from './puls.js';
 import { R_, render } from './rahmen.js';
+import { schuhVon } from '../schuhe.js';
+import { schuhTeil } from './schuhe.js';
 import { openDetail, openWoche } from './tagbogen.js';
 
 export function renderAnalyse(alle) {
@@ -15,11 +17,14 @@ export function renderAnalyse(alle) {
   const t = todayIso(), R = alle.filter((x) => x.datum <= t);   // Einträge mit künftigem Datum (nur aus alten Versionen möglich) zählen erst, wenn es so weit ist
   const W = weeks(R, addDays(monday(t), -7 * 4), t), full = R.length ? W.slice(0, 4).filter((w) => w.woche >= monday(R[0].datum)) : [], avg4 = full.reduce((a, w) => a + w.km, 0) / (full.length || 1);
   root.append(topbar('analyse', 'Analyse', R.length ? (full.length ? 'Ø ' + de(avg4, 1) + ' km pro Woche' : null) : 'Noch keine Läufe', laufBtn(), dataBtn()));
-  const tabs = [['umfang', 'Umfang'], ['puls', 'Puls'], ['quali', 'Qualität'], ['long', breit() ? 'Long Runs' : 'Long'], ['strecken', 'Strecken'], ['laeufe', 'Läufe']];
-  root.append(h('div', { class: 'seg', role: 'group', 'aria-label': 'Ansicht' }, tabs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(R_.train === k), onclick: () => { R_.train = k; render(); } }, n))));
+  const tabs = [['umfang', 'Umfang'], ['puls', 'Puls'], ['quali', 'Qualität'], ['long', breit() ? 'Long Runs' : 'Long'], ['strecken', 'Strecken'], ['schuhe', 'Schuhe'], ['laeufe', 'Läufe']];
+  const seg = h('div', { class: 'seg viele', role: 'group', 'aria-label': 'Ansicht' }, tabs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(R_.train === k), onclick: () => { R_.train = k; render(); } }, n)));
+  root.append(seg);
   const body = h('div', { style: 'display:flex;flex-direction:column;gap:14px' });
   root.append(body);
   $('#v-analyse').replaceChildren(root);
+  const da = $('[aria-pressed="true"]', seg); if (da && seg.scrollWidth > seg.clientWidth) seg.scrollLeft = da.offsetLeft - seg.clientWidth / 2 + da.offsetWidth / 2;   // schmales Handy: gewählter Reiter bleibt sichtbar
+  if (R_.train === 'schuhe') { schuhTeil(body, R); return; }
   if (!R.length) { body.append(h('div', { class: 'panel empty', text: 'Sobald Läufe eingetragen sind, siehst du hier Umfang, Qualitätseinheiten und Long Runs.' }, h('div', { class: 'btnrow' }, h('button', { class: 'btn sec', type: 'button', onclick: () => openData() }, 'Backup laden')))); return; }
   if (R_.train === 'laeufe') { laeufeListe(body, R); return; }
 
@@ -118,7 +123,7 @@ function planIst(root, soll, t) {
 const SPALTEN = [['datum', 'Datum', (r) => r.datum], ['typ', 'Art', (r) => runTitle(r)], ['was', 'Einheit, Strecke', (r) => r.kern || r.strecke || ''], ['km', 'km', (r) => r.km, 1], ['dauer_s', 'Dauer', (r) => r.dauer_s, 1], ['pace_s', 'Tempo', (r) => r.pace_s, 1], ['hf', 'Ø Puls', (r) => r.hf, 1], ['hm', 'Hm', (r) => r.hm, 1], ['rpe', 'RPE', (r) => r.rpe, 1]];
 function laeufeListe(root, R) {
   const S = R_.lauf; S.sort = S.sort || 'datum'; if (S.ab == null) S.ab = true;
-  const suche = h('input', { type: 'search', id: 'l-suche', placeholder: 'Läufe suchen', 'aria-label': 'Läufe durchsuchen, auch Notiz, Strecke und Format', value: S.q || '', oninput: (e) => { S.q = e.target.value; clearTimeout(laeufeListe.t); laeufeListe.t = setTimeout(male, 120); } });
+  const suche = h('input', { type: 'search', id: 'l-suche', placeholder: 'Läufe suchen', 'aria-label': 'Läufe durchsuchen, auch Notiz, Strecke, Schuh und Format', value: S.q || '', oninput: (e) => { S.q = e.target.value; clearTimeout(laeufeListe.t); laeufeListe.t = setTimeout(male, 120); } });
   const monate = [...new Set(R.map((r) => r.datum.slice(0, 7)))].reverse();
   const sprung = h('select', { id: 'l-monat', 'aria-label': 'Zu einem Monat springen', onchange: (e) => { const wo = '[data-monat="' + e.target.value + '"]'; while (e.target.value && !$(wo, root) && weiter()) { /* bis zum Monat nachladen */ } const z = $(wo, root); if (z) z.scrollIntoView({ block: 'start', behavior: motion() ? 'smooth' : 'auto' }); } }, h('option', { value: '', text: 'Zum Monat …' }), monate.map((m) => h('option', { value: m, text: MONL[+m.slice(5) - 1] + ' ' + m.slice(0, 4) })));
   const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Art' }, ['Alle', 'Locker', 'Long', 'Qualität', 'Wettkampf'].map((f) => h('button', { type: 'button', 'aria-pressed': String((S.filter || 'Alle') === f), onclick: () => { S.filter = f; render(); } }, f === 'Alle' ? 'Alle' : TYPN[f])));
@@ -127,7 +132,7 @@ function laeufeListe(root, R) {
   root.append(h('div', { class: 'lkopf' }, h('div', { class: 'f' }, suche), h('div', { class: 'f' }, sprung), chips), zahl, ziel);
   const male = () => {
     const q = (S.q || '').trim().toLowerCase().split(/\s+/).filter(Boolean), sp = SPALTEN.find((c) => c[0] === S.sort) || SPALTEN[0];
-    const F = R.filter((r) => (!S.filter || S.filter === 'Alle' || r.typ === S.filter) && (!q.length || q.every((w) => [runTitle(r), r.kern, r.strecke, r.notiz, r.energie, dShort(r.datum), r.datum, ...(Array.isArray(r.beschwerden) ? r.beschwerden.map((b) => b && b.ort) : [])].join(' ').toLowerCase().includes(w))));
+    const F = R.filter((r) => (!S.filter || S.filter === 'Alle' || r.typ === S.filter) && (!q.length || q.every((w) => [runTitle(r), r.kern, r.strecke, r.notiz, r.energie, (schuhVon(r) || {}).name, dShort(r.datum), r.datum, ...(Array.isArray(r.beschwerden) ? r.beschwerden.map((b) => b && b.ort) : [])].join(' ').toLowerCase().includes(w))));
     F.sort((a, b) => { const x = sp[2](a), y = sp[2](b); if (x == null || x === '') return y == null || y === '' ? 0 : 1; if (y == null || y === '') return -1; return (x < y ? -1 : x > y ? 1 : a.datum < b.datum ? -1 : 1) * (S.ab ? -1 : 1); });
     zahl.textContent = F.length ? F.length + (F.length === 1 ? ' Lauf, ' : ' Läufe, ') + de(F.reduce((a, r) => a + (r.km || 0), 0), 0) + ' km' : 'Keine Läufe in dieser Auswahl.';
     sprung.disabled = S.sort !== 'datum'; ziel.replaceChildren(...(F.length ? (breit() ? [tabelle(F)] : liste(F)) : []));

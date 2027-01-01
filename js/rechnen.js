@@ -1,6 +1,7 @@
 /* Rechnen: Wochen, Schätzung, Tagesbedarf, Wochenbericht. Ohne Oberfläche. */
 import { addDays, DAY, de, dFull, dShort, dur, FERSE, isDate, isObj, monday, pace, parse, plural, TAGE, TAGN, todayIso, typKey, TYPN, wordRuns } from './datum.js';
 import { aenderungen, einheitenAm, goals, gymAm, istErledigt, kraftArt, kurzVon, planFor, runs } from './modell.js';
+import { schuhVon } from './schuhe.js';
 import { store } from './store.js';
 
 export function weeks(R, from, to) {
@@ -170,7 +171,7 @@ export function weekSummary(woche, frage) {
   const line = (r) => {
     const bits = [runTitle(r)];
     const m = [r.km ? de(r.km, 2) + ' km' : null, r.dauer_s ? dur(r.dauer_s) : null, r.pace_s ? pace(r.pace_s) + ' /km' : null, r.hf ? 'Ø ' + r.hf + (r.hf_max ? ' / max ' + r.hf_max : '') + ' bpm' : null, r.hm != null ? r.hm + ' Hm' : null].filter(Boolean).join(', ');
-    const k = [r.kern ? 'Kern: ' + r.kern + (r.kern_pace_s ? ' (Ø ' + pace(r.kern_pace_s) + ')' : '') : null, r.rpe ? 'RPE ' + r.rpe : null, r.ferse != null ? 'Ferse ' + FERSE[r.ferse] : null, ...(cleanBeschwerden(r.beschwerden) || []).map((x) => x.ort + ' ' + FERSE[x.wert]), r.energie ? 'Energie ' + r.energie : null, r.schlaf ? 'Schlaf ' + r.schlaf : null, r.magen ? 'Magen ' + r.magen : null].filter(Boolean).join(', ');
+    const k = [r.kern ? 'Kern: ' + r.kern + (r.kern_pace_s ? ' (Ø ' + pace(r.kern_pace_s) + ')' : '') : null, r.rpe ? 'RPE ' + r.rpe : null, r.ferse != null ? 'Ferse ' + FERSE[r.ferse] : null, ...(cleanBeschwerden(r.beschwerden) || []).map((x) => x.ort + ' ' + FERSE[x.wert]), r.energie ? 'Energie ' + r.energie : null, r.schlaf ? 'Schlaf ' + r.schlaf : null, r.magen ? 'Magen ' + r.magen : null, schuhVon(r) ? 'Schuh ' + schuhVon(r).name : null].filter(Boolean).join(', ');
     return '- ' + TAGN[(parse(r.datum).getUTCDay() + 6) % 7] + ' ' + dShort(r.datum) + ': ' + bits.join('') + (m ? ': ' + m : '') + (k ? '. ' + k : '') + (r.notiz ? '. Notiz: ' + r.notiz : '');
   };
   const block = (start, label) => {

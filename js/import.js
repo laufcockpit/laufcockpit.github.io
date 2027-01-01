@@ -2,8 +2,9 @@
 import { cleanAblauf, flach, summe } from './ablauf.js';
 import { canon } from './abgleich.js';
 import { addDays, DAUER_MAX, de, dShort, isDate, isObj, monday, PACE_MAX, PACE_MIN, TAGE, TAGN, todayIso, TYPN } from './datum.js';
-import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
+import { ausText, dayEmpty, dayEq, eigenAm, einheitenAm, heimRoh, heimTag, inhalt, kurzVon, istEinheit, istHaken, konfliktAm, legeWocheAb, normText, planDay, runs, setzeGast, setzeRoh, setzeTag, tagText, textAm, uebernommen } from './modell.js';
 import { cleanBeschwerden, cleanErn, cleanHoehe, cleanRennplan, cleanWochenziele } from './rechnen.js';
+import { cleanSchuh, findeSchuh, istSchuh, neueSchuhId, schuhe, vorschlag } from './schuhe.js';
 import { store, Z } from './store.js';
 
 function b64urlDecode(str) { str = str.replace(/-/g, '+').replace(/_/g, '/'); while (str.length % 4) str += '='; const bin = atob(str); const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0)); return new TextDecoder().decode(bytes); }
@@ -18,7 +19,7 @@ const TYPOK = ['Locker', 'Long', 'Qualität', 'Wettkampf'];
 const okId = (id) => typeof id === 'string' && /^[\w-]{1,80}$/.test(id) && !(id in {});
 const RUN_NUM = { km: [0.01, 300], dauer_s: [10, DAUER_MAX], hf: [30, 250], hf_max: [30, 250], hm: [0, 20000], rpe: [1, 10], kern_pace_s: [PACE_MIN, PACE_MAX], ferse: [0, 3] };
 const RUN_TXT = ['intensitaet', 'kern', 'energie', 'schlaf', 'magen', 'strecke', 'notiz', 'geaendert'];
-const RUN_NAME = { datum: 'Datum', typ: 'Art', ort: 'Ort', km: 'Distanz', dauer_s: 'Dauer', hf: 'Ø Puls', hf_max: 'max. Puls', hm: 'Höhenmeter', rpe: 'RPE', kern_pace_s: 'Kern-Pace', ferse: 'Ferse', beschwerden: 'Beschwerden', intensitaet: 'Format', kern: 'Kernteil', energie: 'Energie', schlaf: 'Schlaf', magen: 'Magen', strecke: 'Strecke', notiz: 'Notiz' };
+const RUN_NAME = { datum: 'Datum', typ: 'Art', ort: 'Ort', km: 'Distanz', dauer_s: 'Dauer', hf: 'Ø Puls', hf_max: 'max. Puls', hm: 'Höhenmeter', rpe: 'RPE', kern_pace_s: 'Kern-Pace', ferse: 'Ferse', beschwerden: 'Beschwerden', intensitaet: 'Format', kern: 'Kernteil', energie: 'Energie', schlaf: 'Schlaf', magen: 'Magen', strecke: 'Strecke', notiz: 'Notiz', schuh: 'Schuh' };
 // Prüft einen Lauf. Ergebnis: { r } oder { grund }, dazu weg: Namen verworfener Einzelwerte.
 // Backup (eigene Daten): Werte bleiben, wie sie sind, auch Felder, die diese Version nicht kennt.
 function cleanRun(r, backup) {
@@ -72,6 +73,14 @@ export function buildImport(d, backup) {
   const items = [], skip = [], belegt = new Set(), arr = (x) => (Array.isArray(x) ? x : []);
   const eq = (a, b) => canon(a) === canon(b);
   const add = (g, kind, id, data, label, note) => { const da = store[g][id]; items.push({ g, kind, id, data, label, note, alt: canon(da), art: !da ? 'neu' : eq(da, data) ? 'gleich' : 'ersetzt' }); };
+  // Schuhe zuerst, damit Läufe aus demselben Code sie schon nennen können. Gleicher Name: vorhandener Schuh, geändert wird nur, was im Code steht.
+  let SL = schuhe();
+  if (!backup) arr(d.schuhe).slice(0, 30).forEach((raw) => {
+    const c = cleanSchuh(raw); if (!c) { skip.push('Schuh: ohne Namen oder nicht lesbar'); return; }
+    const da = SL.find((x) => x.id === raw.id || x.name.toLowerCase() === c.name.toLowerCase()), id = da ? da.id : istSchuh(raw.id || '', c) ? raw.id : neueSchuhId();
+    add('einst', 'schuh', id, { ...(store.einst[id] || {}), ...c }, 'Schuh: ' + c.name, c.fuer && c.fuer.length ? 'Vorschlag für ' + c.fuer.map((t) => TYPN[t]).join(', ') : ''); SL = SL.filter((x) => x.id !== id).concat({ fuer: [], ...(da || {}), ...c, id });
+  });
+  const RS = backup ? [] : runs();
   arr(d.laeufe).forEach((raw) => {
     const c = cleanRun(raw, backup);
     if (!c.r) { skip.push('Lauf' + (raw && typeof raw.datum === 'string' ? ' ' + (isDate(raw.datum) ? dShort(raw.datum) : '„' + raw.datum.slice(0, 20) + '“') : '') + ': ' + c.grund); return; }
@@ -87,10 +96,16 @@ export function buildImport(d, backup) {
     const da = store.laeufe[id], neu = { ...(da || (backup ? {} : { ort: 'draußen' })), ...r };
     const faul = backup ? '' : neu.km == null && neu.dauer_s == null ? 'weder Distanz noch Dauer' : neu.km && neu.dauer_s && (r.km != null || r.dauer_s != null) && (neu.dauer_s / neu.km < PACE_MIN || neu.dauer_s / neu.km > PACE_MAX) ? 'Distanz und Dauer passen nicht zusammen' : '';
     if (faul) { skip.push('Lauf ' + dShort(r.datum) + ': ' + faul); return; }
+    let sh = '';
+    if (!backup) {   // Schuh aus dem Code, sonst bei neuen Läufen der Vorschlag nach Art. Ein schon gewählter bleibt.
+      const s = findeSchuh(raw.schuh, SL), genannt = typeof raw.schuh === 'string' && raw.schuh.trim(), v = !s && !da && !genannt ? vorschlag(r.typ, r.datum, RS, SL) : null;
+      if (s) neu.schuh = s.id; else if (v) neu.schuh = v.id; else if (genannt) sh = 'Schuh „' + genannt.slice(0, 40) + '“ gibt es hier nicht';
+      if (!sh && (s || v) && (!da || da.schuh !== neu.schuh)) sh = 'Schuh: ' + (s || v).name + (v ? ' (Vorschlag)' : '');
+    }
     belegt.add(id);
     if (da && r.typ !== 'Qualität' && da.typ === 'Qualität') ['intensitaet', 'kern', 'kern_pace_s'].forEach((k) => { if (r[k] == null) delete neu[k]; });
     const diff = da ? Object.keys(RUN_NAME).filter((k) => !eq(da[k], neu[k])).map((k) => RUN_NAME[k]) : [];
-    add('laeufe', 'lauf', id, neu, dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), [diff.length ? 'Geändert: ' + diff.join(', ') : '', c.weg.length ? 'Nicht übernommen, weil unplausibel: ' + c.weg.join(', ') : ''].filter(Boolean).join('. '));
+    add('laeufe', 'lauf', id, neu, dShort(r.datum) + ', ' + (TYPN[r.typ] || r.typ) + (r.km ? ', ' + de(r.km, 2) + ' km' : ''), [diff.length ? 'Geändert: ' + diff.join(', ') : '', sh, c.weg.length ? 'Nicht übernommen, weil unplausibel: ' + c.weg.join(', ') : ''].filter(Boolean).join('. '));
   });
   const zBelegt = new Set();
   arr(d.ziele).forEach((z) => {
@@ -131,6 +146,7 @@ export function buildImport(d, backup) {
       if (Object.keys(o).length) add('einst', 'einst', k, o, 'Gym-Haken, Woche ab ' + dShort(k.slice(4)));
     } else if (istHaken(k, v)) {   // ein Haken gewinnt gegen „offen“, keiner geht verloren
       add('einst', 'einst', k, da && da.status === 'erledigt' ? da : v.status === 'erledigt' || !da ? v : da, 'Gym-Haken ' + dShort(v.tag) + ': ' + v.name.slice(0, 40));
+    } else if (istSchuh(k, v)) { add('einst', 'schuh', k, v, 'Schuh: ' + v.name.slice(0, 50));
     } else if (okId(k) && v != null && !istEinheit(k, v)) add('einst', 'einst', k, v, 'Weitere Einstellung: ' + k);
   });
   const W = new Map(), woche = (mo) => { if (!W.has(mo)) W.set(mo, { g: 'plan', kind: 'plan', id: mo, days: [], leer: [], extra: {}, label: 'Wochenplan ab ' + dShort(mo) }); return W.get(mo); };

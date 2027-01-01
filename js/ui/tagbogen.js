@@ -14,6 +14,7 @@ import { bandOffen, openBand } from './laufmodus.js';
 import { cleanAblauf } from '../ablauf.js';
 import { openPlan } from './plan.js';
 import { checkDay, neuZeichnen, R_ } from './rahmen.js';
+import { schuhWahl } from './schuhe.js';
 
 let S = null;   // { D, id, lauf } oder { woche }
 const dlg = $('#s-tag');
@@ -98,7 +99,7 @@ function einheitTeil(z, D) {
   const box = h('section', { class: 'eteil' }, h('div', { class: 'ek1' }, zeichen(zeilenTyp(z)), h('h3', { text: name })), h('p', { class: 'est', text: STATUS(z, D, t) }), titel ? h('p', { class: 'eti', text: titel }) : null, u && z.status !== 'entfallen' ? rumpfZuletzt(u, D) : null);
   box.append(aktionen(z, D));
   const v = u && r ? vergleich(u, r) : null; if (v) box.append(v);
-  if (r) box.append(...[laufFakten(r, !!v), koerperTags(r), r.notiz ? h('p', { class: 'notiz', text: r.notiz }) : null].filter(Boolean));
+  if (r) box.append(...[laufFakten(r, !!v), schuhWahl(r), koerperTags(r), r.notiz ? h('p', { class: 'notiz', text: r.notiz }) : null].filter(Boolean));
   else if (u && z.status !== 'frei') box.append(...[fakten([fakt('Tempo', s.pace_s ? pace(s.pace_s) + ' /km' : ''), fakt('Kernteil', s.kern || ''), fakt('Distanz', s.km ? de(s.km, 1) + ' km' : ''), fakt('Bedarf an dem Tag', ern ? 'ca. ' + de(ern.aktiv ? ern.ziel : ern.bedarf, 0) + ' kcal' : '')])].filter(Boolean));
   if (u && u.details) box.append(h('h4', { text: r ? 'Geplanter Ablauf' : 'Ablauf' }), ablauf(u.details));
   if (u && !r && u.art === 'lauf' && z.status !== 'entfallen') { const zl = zuletzt(u, D); if (zl) box.append(zl); }

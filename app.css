@@ -641,3 +641,15 @@ dialog.sheet.band[data-ton="ende"] .lm-uhr{--g:min(44vw,22dvh)} dialog.sheet.ban
 @media (prefers-reduced-motion:reduce){dialog.sheet.band{transition:none}}
 @media (max-height:700px) and (orientation:portrait){.lm-bsonne{display:none}}
 @media (max-width:380px){.lm-bv button{width:46px} .lm-bband{gap:8px} .lm-bv{gap:2px} .lm-bs{padding-left:8px} .lm-bband strong{font-size:min(72px,11.5dvh)} .lm-bband span{font-size:13px}}
+/* Schuhe */
+.schw{display:flex;flex-direction:column;gap:6px} .schw .neu{display:inline-flex;align-items:center;gap:6px;border-style:dashed;color:var(--muted)} .schw .neu svg{width:15px;height:15px}
+.schuhe{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px}
+.schuh{display:flex;flex-direction:column;gap:12px} .schuh .link{align-self:flex-start;margin-top:auto}
+.scho{display:flex;align-items:flex-start;gap:12px} .scho>svg{width:30px;height:30px;flex:none;color:var(--akt-soft-ink)} .scho>div{flex:1;min-width:0} .scho h2{font-size:17px;font-weight:700;overflow-wrap:anywhere} .scho .iconbtn{margin:-6px -8px 0 0}
+.schk{display:flex;align-items:baseline;gap:5px;color:var(--ink-2);margin-bottom:-6px} .schk b{font-family:var(--num);font-size:40px;line-height:1;color:var(--ink)} .schk span{margin-left:auto;font-size:14px;color:var(--muted)}
+.schb{height:10px;border-radius:5px;background:var(--line);overflow:hidden} .schb i{display:block;height:100%;border-radius:5px;background:var(--long)} .schb.bald i{background:var(--warn-fill)} .schb.voll i{background:var(--bad-fill)}
+.schuh .kv dd{font-size:20px} .schuh.alt{background:transparent;box-shadow:inset 0 0 0 1px var(--line-2)} .schuh.alt .scho>svg{color:var(--muted)} .schuh.alt .schk b{font-size:28px}
+.btnrow.eins .btn{flex:0 1 auto}
+.schz{margin-top:8px} .schz li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)} .schz p{display:flex;flex-direction:column}
+@media (max-width:559px){.seg.viele button{padding:0 4px;font-size:13.5px} .schz li{grid-template-columns:minmax(0,1fr) auto} .schz p{grid-column:1/-1}}
+@media (forced-colors:active){.schb i{forced-color-adjust:none}}

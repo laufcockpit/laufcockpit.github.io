@@ -9,6 +9,7 @@ import { basis, chipsGet, chipsSet, closeSheet, formVals, openSheet, setBasis, s
 import { $, h, toast, zeichen } from './dom.js';
 import { kurzTag } from './einheit.js';
 import { neuZeichnen } from './rahmen.js';
+import { schuhFeld } from './schuhe.js';
 import { openDetail } from './tagbogen.js';
 
 export function runRow(r, opts) {
@@ -23,9 +24,11 @@ export function runRow(r, opts) {
 // ---- Lauf ----
 const BCHIP = ['b-vorfuss', 'b-wade', 'b-knie']; let beAlt = [];
 let editRun = null, runDs = null, vorlage = null;   // runDs: Dauer beim Öffnen; vorlage: geplante Einheit, aus der eingetragen wird
-const fr = $('#f-run');
+const fr = $('#f-run'); let SF = null;   // SF: Schuhauswahl dieses Formulars
+const schlage = () => { if (SF) SF.schlage(chipsGet('typ', fr) || 'Locker', $('#r-datum').value || todayIso()); };
 function syncQ() { $('#r-q').hidden = chipsGet('typ', fr) !== 'Qualität'; }
-$('[data-chips="typ"]', fr).addEventListener('change', () => { syncQ(); runHint(); });
+$('[data-chips="typ"]', fr).addEventListener('change', () => { syncQ(); runHint(); schlage(); });
+$('#r-datum').addEventListener('change', schlage);
 export function openRun(id, vor) { statt(() => oeffne(id, vor)); }
 function oeffne(id, vor) {
   const r = id ? store.laeufe[id] : null; editRun = id || null; vorlage = !id && vor ? vor : null; const p = vorlage || {}; runDs = r ? r.dauer_s : null;
@@ -42,6 +45,7 @@ function oeffne(id, vor) {
   ORTE.forEach((o, i) => { const x = BE.find((y) => y.ort === o); chipsSet(BCHIP[i], x ? x.wert : null, fr); }); $('#r-bort').value = frei ? frei.ort : ''; chipsSet('b-frei', frei ? frei.wert : null, fr); $('#r-orte').open = !!BE.length;
   $('#r-strecke').value = r && r.strecke ? r.strecke : ''; $('#r-notiz').value = r && r.notiz ? r.notiz : '';
   $('#dl-strecken').replaceChildren(...Array.from(new Set(Object.values(store.laeufe).map((x) => x && x.strecke).filter(Boolean))).map((n) => h('option', { value: n })));
+  SF = schuhFeld($('#r-schuh'), r); schlage();
   const del = $('#r-del'); del.hidden = !r; del.dataset.armed = ''; del.lastChild.textContent = 'Löschen';
   $('#r-err').textContent = '';
   syncQ(); setBasis($('#s-run'));
@@ -95,6 +99,7 @@ fr.addEventListener('submit', (e) => {
     const L = ORTE.map((o, i) => ({ ort: o, wert: +chipsGet(BCHIP[i], fr) })).concat(ort ? [{ ort, wert: +(chipsGet('b-frei', fr) || 1) }] : [], da).filter((x) => x.wert);
     if (L.length) doc.beschwerden = L; else delete doc.beschwerden;
   }
+  if (!$('#r-schuh').hidden) set('schuh', chipsGet('schuh', fr), 'c:schuh');
   ['energie', 'schlaf', 'magen'].forEach((k) => set(k, chipsGet(k, fr), 'c:' + k));
   set('strecke', txt('#r-strecke'), 'r-strecke'); set('notiz', txt('#r-notiz'), 'r-notiz');
   if (q) { set('intensitaet', chipsGet('intensitaet', fr), 'c:intensitaet'); set('kern', txt('#r-kern'), 'r-kern'); set('kern_pace_s', kp, 'r-kernpace'); }
